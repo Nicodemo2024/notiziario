@@ -23,6 +23,26 @@
           <h1 id="headline">Notiziario</h1>
           <p id="status" class="status" aria-live="polite">Raccolgo le notizie dalle fonti…</p>
         </div>
+        <section class="weather" id="weather" aria-label="Meteo">
+          <button type="button" class="wx-now" id="wxNow" aria-expanded="false" aria-controls="wxPanel">
+            <span class="wx-icon" id="wxIcon" aria-hidden="true"></span>
+            <span class="wx-temp" id="wxTemp">--°</span>
+            <span class="wx-text">
+              <span class="wx-city" id="wxCity">Meteo</span>
+              <span class="wx-desc" id="wxDesc">Caricamento…</span>
+            </span>
+          </button>
+          <div class="wx-panel" id="wxPanel" hidden>
+            <ol class="wx-days" id="wxDays" aria-label="Prossimi giorni"></ol>
+            <form class="wx-search" id="wxForm" role="search">
+              <label class="sr" for="wxQ">Cerca una città</label>
+              <input id="wxQ" type="search" placeholder="Cambia città" autocomplete="off">
+              <button type="submit" class="btn ghost">Cerca</button>
+            </form>
+            <ul class="wx-results" id="wxResults"></ul>
+            <button type="button" class="linkbtn" id="wxGeo">Usa la mia posizione</button>
+          </div>
+        </section>
         <div class="tools">
           <label class="search">
             <span class="sr">Cerca nelle notizie</span>

@@ -766,6 +766,128 @@ window.addEventListener('hashchange', () => {
   window.scrollTo(0, 0);
 });
 
+/* ---------------- meteo (Open-Meteo, senza chiave) ---------------- */
+const WX_DEFAULT = { name: 'Roma', admin: 'Lazio', lat: 41.8919, lon: 12.5113 };
+const WX_SVG = {
+  sun: '<svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="20" cy="20" r="7" fill="currentColor" stroke="none"/><path d="M20 4v4M20 32v4M4 20h4M32 20h4M8.7 8.7l2.8 2.8M28.5 28.5l2.8 2.8M8.7 31.3l2.8-2.8M28.5 11.5l2.8-2.8"/></svg>',
+  moon: '<svg viewBox="0 0 40 40"><path d="M26 30.5A12 12 0 0 1 17.5 8a12 12 0 1 0 14.4 17.6A12 12 0 0 1 26 30.5z" fill="currentColor"/></svg>',
+  part: '<svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="15" cy="14" r="5.5" fill="currentColor" stroke="none" opacity=".85"/><path d="M15 3.5v2.5M5.5 14H3M7.6 6.6l1.8 1.8M22.4 6.6l-1.8 1.8"/><path d="M13 32h17a6 6 0 0 0 .4-12 8 8 0 0 0-15.2 2.3A5 5 0 0 0 13 32z" fill="var(--panel)"/></svg>',
+  cloud: '<svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M11 30h18a7 7 0 0 0 .5-14 9 9 0 0 0-17.3 2.6A5.7 5.7 0 0 0 11 30z" fill="currentColor" fill-opacity=".18"/></svg>',
+  fog: '<svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M7 14h26M4 20h32M7 26h26M12 32h16"/></svg>',
+  rain: '<svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M11 24h18a6.5 6.5 0 0 0 .5-13 8.5 8.5 0 0 0-16.3 2.4A5.3 5.3 0 0 0 11 24z" fill="currentColor" fill-opacity=".18"/><path d="M13 29l-2 5M20 29l-2 5M27 29l-2 5"/></svg>',
+  snow: '<svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M11 23h18a6.5 6.5 0 0 0 .5-13 8.5 8.5 0 0 0-16.3 2.4A5.3 5.3 0 0 0 11 23z" fill="currentColor" fill-opacity=".18"/><path d="M13 28v6M10 31h6M27 28v6M24 31h6M20 30v4M18 32h4"/></svg>',
+  storm: '<svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M11 23h18a6.5 6.5 0 0 0 .5-13 8.5 8.5 0 0 0-16.3 2.4A5.3 5.3 0 0 0 11 23z" fill="currentColor" fill-opacity=".18"/><path d="M21 25l-4 6h5l-3 6" stroke-linecap="round"/></svg>',
+};
+const WX_COLOR = { sun: '#D97706', moon: '#64748B', part: '#D97706', cloud: '#64748B', fog: '#64748B', rain: '#2563EB', snow: '#0EA5E9', storm: '#7C3AED' };
+
+function wxInfo(code, isDay = 1) {
+  const c = Number(code);
+  const t = {
+    0: 'Sereno', 1: 'Poco nuvoloso', 2: 'Parzialmente nuvoloso', 3: 'Coperto', 45: 'Nebbia', 48: 'Nebbia con brina',
+    51: 'Pioviggine debole', 53: 'Pioviggine', 55: 'Pioviggine intensa', 56: 'Pioviggine gelata', 57: 'Pioviggine gelata',
+    61: 'Pioggia debole', 63: 'Pioggia', 65: 'Pioggia forte', 66: 'Pioggia gelata', 67: 'Pioggia gelata forte',
+    71: 'Neve debole', 73: 'Neve', 75: 'Neve forte', 77: 'Nevischio', 80: 'Rovesci deboli', 81: 'Rovesci', 82: 'Rovesci violenti',
+    85: 'Rovesci di neve', 86: 'Forti rovesci di neve', 95: 'Temporale', 96: 'Temporale con grandine', 99: 'Temporale con grandine',
+  }[c] || 'Condizioni variabili';
+  let k = 'cloud';
+  if (c <= 1) k = isDay ? 'sun' : 'moon';
+  else if (c === 2) k = isDay ? 'part' : 'cloud';
+  else if (c === 45 || c === 48) k = 'fog';
+  else if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82)) k = 'rain';
+  else if ((c >= 71 && c <= 77) || c === 85 || c === 86) k = 'snow';
+  else if (c >= 95) k = 'storm';
+  return { text: t, svg: WX_SVG[k], color: WX_COLOR[k] };
+}
+
+async function loadWeather() {
+  const place = lsGet('weatherPlace', WX_DEFAULT);
+  $('#wxCity').textContent = place.name;
+  try {
+    const url = 'https://api.open-meteo.com/v1/forecast'
+      + `?latitude=${place.lat}&longitude=${place.lon}`
+      + '&current=temperature_2m,weather_code,is_day,wind_speed_10m'
+      + '&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=4';
+    const r = await fetch(url);
+    if (!r.ok) throw new Error();
+    const d = await r.json();
+    const now = wxInfo(d.current.weather_code, d.current.is_day);
+    const icon = $('#wxIcon');
+    icon.innerHTML = now.svg;
+    icon.style.setProperty('--wx', now.color);
+    $('#wxTemp').textContent = `${Math.round(d.current.temperature_2m)}°`;
+    $('#wxDesc').textContent = `${now.text}, min ${Math.round(d.daily.temperature_2m_min[0])}° max ${Math.round(d.daily.temperature_2m_max[0])}°`;
+    $('#wxNow').setAttribute('aria-label',
+      `Meteo a ${place.name}: ${Math.round(d.current.temperature_2m)} gradi, ${now.text.toLowerCase()}. Apri le previsioni e cambia città`);
+    $('#wxDays').innerHTML = d.daily.time.map((day, i) => {
+      const w = wxInfo(d.daily.weather_code[i], 1);
+      const label = i === 0 ? 'Oggi' : new Date(day + 'T12:00').toLocaleDateString('it-IT', { weekday: 'short' });
+      return `<li><span class="d">${esc(label)}</span><span class="i" style="--wx:${w.color}" title="${esc(w.text)}">${w.svg}</span>
+        <b>${Math.round(d.daily.temperature_2m_max[i])}°</b><span class="lo">${Math.round(d.daily.temperature_2m_min[i])}°</span></li>`;
+    }).join('');
+  } catch {
+    $('#wxDesc').textContent = 'Meteo non disponibile';
+    $('#wxTemp').textContent = '--°';
+  }
+}
+
+function setWeatherPlace(place) {
+  lsSet('weatherPlace', place);
+  $('#wxResults').innerHTML = '';
+  $('#wxQ').value = '';
+  toggleWeather(false);
+  loadWeather();
+}
+
+function toggleWeather(open) {
+  const panel = $('#wxPanel');
+  const show = open ?? panel.hidden;
+  panel.hidden = !show;
+  $('#wxNow').setAttribute('aria-expanded', String(show));
+  if (show) $('#wxQ').focus();
+}
+
+$('#wxNow').addEventListener('click', () => toggleWeather());
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#wxPanel').hidden) { toggleWeather(false); $('#wxNow').focus(); } });
+document.addEventListener('pointerdown', (e) => { if (!$('#wxPanel').hidden && !e.target.closest('#weather')) toggleWeather(false); });
+
+$('#wxForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  const q = $('#wxQ').value.trim();
+  const list = $('#wxResults');
+  if (q.length < 2) return;
+  try {
+    const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=it&format=json`);
+    const d = await r.json();
+    const res = d.results || [];
+    S.wxResults = res;
+    list.innerHTML = res.length
+      ? res.map((p, i) => `<li><button type="button" data-wx="${i}">${esc(p.name)} <small>${esc([p.admin1, p.country].filter(Boolean).join(', '))}</small></button></li>`).join('')
+      : '<li class="wx-note">Nessuna città trovata con questo nome.</li>';
+  } catch {
+    list.innerHTML = '<li class="wx-note">Ricerca non disponibile in questo momento.</li>';
+  }
+});
+
+$('#wxResults').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-wx]');
+  if (!b) return;
+  const p = S.wxResults[Number(b.dataset.wx)];
+  setWeatherPlace({ name: p.name, admin: p.admin1 || '', lat: p.latitude, lon: p.longitude });
+});
+
+$('#wxGeo').addEventListener('click', () => {
+  if (!navigator.geolocation) { toast('Il browser non permette di usare la posizione.', true); return; }
+  navigator.geolocation.getCurrentPosition(async (pos) => {
+    const lat = +pos.coords.latitude.toFixed(3);
+    const lon = +pos.coords.longitude.toFixed(3);
+    setWeatherPlace({ name: 'La tua posizione', admin: '', lat, lon });
+  }, () => toast('Posizione non disponibile: consenti l’accesso nel browser o cerca una città.', true), { timeout: 10000 });
+});
+
+loadWeather();
+setInterval(() => { if (!document.hidden) loadWeather(); }, 30 * 60 * 1000);
+
 render();
 load();
 setInterval(() => { if (!document.hidden) load(); }, 10 * 60 * 1000);
