@@ -996,6 +996,15 @@ def build_static(outdir, public):
     cfg = load_config()
     out = os.path.abspath(outdir)
     shutil.copytree(WEB, out, dirs_exist_ok=True)
+    # Versione nei nomi di CSS e JS: il browser non mescola mai pagina nuova e script vecchio
+    version = (os.environ.get("GITHUB_SHA") or str(int(time.time())))[:10]
+    index_path = os.path.join(out, "index.html")
+    with open(index_path, encoding="utf-8") as f:
+        page = f.read()
+    page = page.replace('href="app.css"', f'href="app.css?v={version}"')
+    page = page.replace('src="app.js"', f'src="app.js?v={version}"')
+    with open(index_path, "w", encoding="utf-8") as f:
+        f.write(page)
     os.makedirs(os.path.join(out, "data"), exist_ok=True)
     with open(os.path.join(out, "data", "news.json"), "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))

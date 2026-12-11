@@ -454,7 +454,7 @@ function renderEditor(id) {
     <p>Un tema tuo unisce i temi che scegli e le notizie che contengono le tue parole chiave. Puoi anche salvarci a mano singole notizie da qualsiasi elenco.${MODE === 'static' ? ' I tuoi temi restano salvati in questo browser.' : ''}</p>
     <form class="form" id="themeForm" data-id="${esc(existing?.id || '')}">
       <div class="row">
-        <label class="field">Nome del tema <input name="name" type="text" required maxlength="40" value="${esc(d.name)}" placeholder="Spazio e universo"></label>
+        <label class="field">Nome del tema <input name="name" type="text" maxlength="40" value="${esc(d.name)}" placeholder="Spazio e universo"></label>
         <div class="field">Colore<div class="colors" role="radiogroup" aria-label="Colore del tema">${colors}</div></div>
       </div>
       <fieldset class="checks"><legend>Temi da unire</legend>${themeChecks}</fieldset>
@@ -745,7 +745,11 @@ document.addEventListener('submit', async (e) => {
     });
   } else if (form.id === 'themeForm') {
     const draft = readThemeForm(form);
-    if (!draft.name) { toast('Dai un nome al tema.', true); return; }
+    if (!draft.name) {
+      toast('Scrivi il nome del tema prima di crearlo.', true);
+      form.querySelector('[name=name]').focus();
+      return;
+    }
     await busy(btn, async () => {
       const th = await store.saveTheme(draft);
       await reloadConfig();
@@ -847,48 +851,73 @@ function toggleWeather(open) {
   if (show) $('#wxQ').focus();
 }
 
-$('#wxNow').addEventListener('click', () => toggleWeather());
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#wxPanel').hidden) { toggleWeather(false); $('#wxNow').focus(); } });
-document.addEventListener('pointerdown', (e) => { if (!$('#wxPanel').hidden && !e.target.closest('#weather')) toggleWeather(false); });
+function initWeather() {
+  if (!$('#weather') || !$('#wxNow')) return;   // pagina di una versione precedente: niente meteo, il resto funziona
+  $('#wxNow').addEventListener('click', () => toggleWeather());
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#wxPanel').hidden) { toggleWeather(false); $('#wxNow').focus(); } });
+  document.addEventListener('pointerdown', (e) => { if (!$('#wxPanel').hidden && !e.target.closest('#weather')) toggleWeather(false); });
 
-$('#wxForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  e.stopPropagation();
-  const q = $('#wxQ').value.trim();
-  const list = $('#wxResults');
-  if (q.length < 2) return;
-  try {
-    const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=it&format=json`);
-    const d = await r.json();
-    const res = d.results || [];
-    S.wxResults = res;
-    list.innerHTML = res.length
-      ? res.map((p, i) => `<li><button type="button" data-wx="${i}">${esc(p.name)} <small>${esc([p.admin1, p.country].filter(Boolean).join(', '))}</small></button></li>`).join('')
-      : '<li class="wx-note">Nessuna città trovata con questo nome.</li>';
-  } catch {
-    list.innerHTML = '<li class="wx-note">Ricerca non disponibile in questo momento.</li>';
-  }
-});
+  $('#wxForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const q = $('#wxQ').value.trim();
+    const list = $('#wxResults');
+    if (q.length < 2) { list.innerHTML = '<li class="wx-note">Scrivi almeno due lettere del nome della città.</li>'; return; }
+    list.innerHTML = '<li class="wx-note">Cerco…</li>';
+    try {
+      const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=it&format=json`);
+      if (!r.ok) throw new Error();
+      const d = await r.json();
+      const res = d.results || [];
+      S.wxResults = res;
+      list.innerHTML = res.length
+        ? res.map((p, i) => `<li><button type="button" data-wx="${i}">${esc(p.name)} <small>${esc([p.admin1, p.country].filter(Boolean).join(', '))}</small></button></li>`).join('')
+        : '<li class="wx-note">Nessuna città trovata con questo nome.</li>';
+    } catch {
+      list.innerHTML = '<li class="wx-note">Ricerca non disponibile in questo momento. Riprova fra poco.</li>';
+    }
+  });
 
-$('#wxResults').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-wx]');
-  if (!b) return;
-  const p = S.wxResults[Number(b.dataset.wx)];
-  setWeatherPlace({ name: p.name, admin: p.admin1 || '', lat: p.latitude, lon: p.longitude });
-});
+  $('#wxResults').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-wx]');
+    if (!b) return;
+    const p = S.wxResults[Number(b.dataset.wx)];
+    setWeatherPlace({ name: p.name, admin: p.admin1 || '', lat: p.latitude, lon: p.longitude });
+  });
 
-$('#wxGeo').addEventListener('click', () => {
-  if (!navigator.geolocation) { toast('Il browser non permette di usare la posizione.', true); return; }
-  navigator.geolocation.getCurrentPosition(async (pos) => {
-    const lat = +pos.coords.latitude.toFixed(3);
-    const lon = +pos.coords.longitude.toFixed(3);
-    setWeatherPlace({ name: 'La tua posizione', admin: '', lat, lon });
-  }, () => toast('Posizione non disponibile: consenti l’accesso nel browser o cerca una città.', true), { timeout: 10000 });
-});
+  $('#wxGeo').addEventListener('click', () => {
+    const btn = $('#wxGeo');
+    const fail = (msg) => {
+      clearTimeout(guard);
+      btn.disabled = false;
+      btn.textContent = 'Usa la mia posizione';
+      $('#wxResults').innerHTML = `<li class="wx-note">${esc(msg)}</li>`;
+    };
+    if (!navigator.geolocation || !window.isSecureContext) {
+      fail('Questo browser non permette di usare la posizione: cerca la città.');
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = 'Cerco la tua posizione…';
+    // Se il browser non mostra la richiesta di permesso, getCurrentPosition non risponde mai.
+    const guard = setTimeout(() => fail('Nessuna risposta dal browser sulla posizione: consenti l’accesso alla posizione oppure cerca la città.'), 15000);
+    navigator.geolocation.getCurrentPosition((pos) => {
+      clearTimeout(guard);
+      btn.disabled = false;
+      btn.textContent = 'Usa la mia posizione';
+      setWeatherPlace({ name: 'La tua posizione', admin: '', lat: +pos.coords.latitude.toFixed(3), lon: +pos.coords.longitude.toFixed(3) });
+    }, (err) => fail(err && err.code === 1
+      ? 'Accesso alla posizione negato: abilitalo nelle impostazioni del browser oppure cerca la città.'
+      : 'Posizione non disponibile in questo momento: cerca la città.'),
+    { timeout: 12000, maximumAge: 600000 });
+  });
 
-loadWeather();
-setInterval(() => { if (!document.hidden) loadWeather(); }, 30 * 60 * 1000);
+  loadWeather();
+  setInterval(() => { if (!document.hidden) loadWeather(); }, 30 * 60 * 1000);
+}
 
+// Prima le notizie, poi il meteo: un problema del meteo non deve bloccare il resto della pagina.
 render();
 load();
 setInterval(() => { if (!document.hidden) load(); }, 10 * 60 * 1000);
+try { initWeather(); } catch (err) { console.error('Meteo non disponibile', err); }
