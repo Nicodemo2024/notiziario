@@ -1,0 +1,38 @@
+# Notiziario
+
+Aggregatore di notizie da RaiNews, Google News e Samsung Newsroom, con temi
+(politica, scienza, fisica, natura, tecnologia…), filtro nazionale/internazionale,
+storie in comune tra RaiNews e Google News e temi personali.
+
+## Versione web
+
+Pubblicata su GitHub Pages e aggiornata ogni 30 minuti da GitHub Actions
+(`.github/workflows/pages.yml`). Mostra titolo, testata, data e link
+all'articolo originale. I temi personali e le fonti nascoste restano salvati
+nel browser di chi visita il sito.
+
+## Versione sul computer
+
+Richiede Python 3.9 o successivo, senza altre installazioni.
+
+    python server.py
+
+oppure doppio clic su `Avvia-Notiziario.cmd`. Si apre `http://127.0.0.1:8765/`.
+Qui si possono aggiungere nuovi siti (il feed RSS viene trovato da solo) e creare
+temi personali: tutto viene salvato in `config.json`, che resta solo sul computer.
+
+## Aggiungere fonti alla versione web
+
+Modifica `fonti.json` (anche direttamente su GitHub). Ogni fonte ha almeno nome
+e indirizzo del feed RSS; `scope` (nazionale / internazionale) e `theme`
+(politica, scienza, fisica, natura, tecnologia, economia, salute, cultura,
+sport, cronaca) sono facoltativi:
+
+    [
+      {"name": "ANSA", "url": "https://www.ansa.it/sito/ansait_rss.xml", "scope": "nazionale"},
+      {"name": "Le Scienze", "url": "https://www.lescienze.it/rss/all/rss2.0.xml", "theme": "scienza"}
+    ]
+
+Al push successivo (o entro 30 minuti) il sito si aggiorna con le nuove fonti.
+
+Le notizie appartengono alle rispettive testate; il sito riporta solo titoli e link.

@@ -1,0 +1,771 @@
+'use strict';
+/* Notiziario — interfaccia. Dati da /api/news e /api/config (server.py). */
+
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const normTxt = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+
+const SCOPE = { nazionale: 'Nazionale', internazionale: 'Internazionale' };
+const PALETTE = ['#B42318', '#C2410C', '#A16207', '#15803D', '#0E7490', '#1D4ED8', '#6D28D9', '#BE185D', '#7C4A2D', '#334155'];
+const PAGE = 60;
+
+const S = {
+  news: null, config: null, error: null, loading: false,
+  scope: 'entrambe', q: '', src: 'tutte', limit: PAGE,
+  byId: null, rendered: new Map(), tickerGen: null,
+};
+
+/* ---------------- dati ---------------- */
+async function api(path, opts = {}) {
+  const init = { method: opts.method || 'GET', headers: {} };
+  if (opts.body !== undefined) {
+    init.headers['Content-Type'] = 'application/json';
+    init.body = JSON.stringify(opts.body);
+  }
+  let r;
+  try { r = await fetch(path, init); } catch {
+    throw new Error('Il server del notiziario non risponde. Avvialo con Avvia-Notiziario.cmd e ricarica la pagina.');
+  }
+  let j = {};
+  try { j = await r.json(); } catch { /* risposta vuota */ }
+  if (!r.ok) throw new Error(j.error || `Il server ha risposto con un errore (${r.status}).`);
+  return j;
+}
+
+/* Due modalità:
+   - "server": c'è server.py in locale, fonti e temi stanno in config.json;
+   - "static": sito pubblicato (GitHub Pages), le notizie arrivano da data/*.json
+     generati da GitHub Actions; temi personali e fonti nascoste restano nel browser. */
+let MODE = null;
+
+async function detectMode() {
+  try {
+    const r = await fetch('/api/config', { cache: 'no-store' });
+    if (r.ok && (r.headers.get('content-type') || '').includes('json')) return 'server';
+  } catch { /* nessun server */ }
+  return 'static';
+}
+
+const LS = 'notiziario.';
+function lsGet(k, def) { try { return JSON.parse(localStorage.getItem(LS + k)) ?? def; } catch { return def; } }
+function lsSet(k, v) { localStorage.setItem(LS + k, JSON.stringify(v)); }
+
+async function fetchJSON(url) {
+  const r = await fetch(`${url}?t=${Date.now()}`, { cache: 'no-store' });
+  if (!r.ok) throw new Error('Le notizie non sono ancora disponibili: il sito viene aggiornato ogni 30 minuti, riprova più tardi.');
+  return r.json();
+}
+
+function applyLocal() {
+  const hidden = new Set(lsGet('hiddenSources', []));
+  const sources = S.baseConfig.sources.map((s) => ({ ...s, enabled: !hidden.has(s.id) }));
+  const on = new Set(sources.filter((s) => s.enabled).map((s) => s.id));
+  const items = S.rawNews.items.filter((i) => on.has(i.source));
+  const ids = new Set(items.map((i) => i.id));
+  const clusters = S.rawNews.clusters.filter((c) => ids.has(c.lead))
+    .map((c) => ({ ...c, items: c.items.filter((id) => ids.has(id)) }));
+  S.news = { ...S.rawNews, items, clusters };
+  S.config = { ...S.baseConfig, sources, customThemes: lsGet('themes', []) };
+  S.byId = null;
+  S.tickerGen = null;
+}
+
+async function load(refresh = false) {
+  S.loading = true;
+  $('#refresh').disabled = true;
+  setStatus();
+  try {
+    if (!MODE) MODE = await detectMode();
+    if (MODE === 'server') {
+      const [news, config] = await Promise.all([
+        api('/api/news' + (refresh ? '?refresh=1' : '')),
+        api('/api/config'),
+      ]);
+      S.news = news; S.config = config; S.byId = null;
+    } else {
+      const [news, config] = await Promise.all([fetchJSON('data/news.json'), fetchJSON('data/config.json')]);
+      S.rawNews = news; S.baseConfig = config;
+      applyLocal();
+    }
+    S.error = null;
+    if (refresh) toast('Notizie aggiornate');
+  } catch (e) {
+    S.error = e.message;
+  }
+  S.loading = false;
+  $('#refresh').disabled = false;
+  render();
+}
+
+async function reloadConfig() {
+  if (MODE === 'server') S.config = await api('/api/config');
+  else applyLocal();
+}
+
+function newThemeId(name) {
+  return 't-' + normTxt(name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) + '-' + Math.random().toString(16).slice(2, 6);
+}
+
+/* Operazioni su temi e fonti, valide in entrambe le modalità */
+const store = {
+  async saveTheme(draft) {
+    if (MODE === 'server') return (await api('/api/themes', { method: 'POST', body: draft })).theme;
+    const list = lsGet('themes', []);
+    const th = { ...draft, id: draft.id || newThemeId(draft.name) };
+    const i = list.findIndex((t) => t.id === th.id);
+    if (i >= 0) { th.pinned = list[i].pinned || []; list[i] = th; } else { th.pinned = []; list.push(th); }
+    lsSet('themes', list);
+    return th;
+  },
+  async deleteTheme(id) {
+    if (MODE === 'server') return api(`/api/themes/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    lsSet('themes', lsGet('themes', []).filter((t) => t.id !== id));
+  },
+  async pin(themeId, item) {
+    if (MODE === 'server') return api(`/api/themes/${encodeURIComponent(themeId)}/pin`, { method: 'POST', body: { item } });
+    const list = lsGet('themes', []);
+    const th = list.find((t) => t.id === themeId);
+    if (!th) throw new Error('Tema non trovato.');
+    th.pinned = th.pinned || [];
+    if (!th.pinned.some((p) => p.id === item.id)) {
+      const keep = {};
+      ['id', 'title', 'link', 'summary', 'image', 'ts', 'date', 'source', 'sourceName', 'outlet', 'themes', 'scope']
+        .forEach((k) => { keep[k] = item[k]; });
+      th.pinned.unshift(keep);
+    }
+    lsSet('themes', list);
+  },
+  async unpin(themeId, id) {
+    if (MODE === 'server') return api(`/api/themes/${encodeURIComponent(themeId)}/unpin`, { method: 'POST', body: { id } });
+    const list = lsGet('themes', []);
+    const th = list.find((t) => t.id === themeId);
+    if (th) th.pinned = (th.pinned || []).filter((p) => p.id !== id);
+    lsSet('themes', list);
+  },
+  async toggleSource(id) {
+    if (MODE === 'server') return api(`/api/sources/${encodeURIComponent(id)}/toggle`, { method: 'POST' });
+    const hidden = new Set(lsGet('hiddenSources', []));
+    if (hidden.has(id)) hidden.delete(id); else hidden.add(id);
+    lsSet('hiddenSources', [...hidden]);
+  },
+};
+
+const byId = () => S.byId || (S.byId = new Map(S.news.items.map((i) => [i.id, i])));
+const baseThemes = () => (S.news ? S.news.themes : []);
+const customThemes = () => (S.config ? S.config.customThemes : []);
+const themeById = (id) => baseThemes().find((t) => t.id === id) || customThemes().find((t) => t.id === id);
+const themeColor = (id) => themeById(id)?.color || '#475569';
+const isCustom = (t) => customThemes().includes(t);
+const sourceName = (id) => S.config?.sources.find((s) => s.id === id)?.name || id;
+
+function kwRegex(k) {
+  const n = normTxt(k).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp('(^|[^a-z0-9])' + n);
+}
+
+/* Notizie di un tema personale: temi scelti OR parole chiave, limitati a fonti/ambito, più quelle salvate a mano */
+function customItems(ct) {
+  const kws = (ct.keywords || []).filter(Boolean).map(kwRegex);
+  const ths = new Set(ct.themes || []);
+  const srcs = new Set(ct.sources || []);
+  const noRule = !kws.length && !ths.size;
+  const found = (S.news?.items || []).filter((it) => {
+    if (srcs.size && !srcs.has(it.source)) return false;
+    if (ct.scope && ct.scope !== 'tutte' && it.scope !== ct.scope) return false;
+    if (noRule) return srcs.size > 0;
+    if (it.themes.some((t) => ths.has(t))) return true;
+    if (kws.length) {
+      const txt = normTxt(it.title + ' ' + (it.summary || ''));
+      return kws.some((r) => r.test(txt));
+    }
+    return false;
+  });
+  const pinIds = new Set((ct.pinned || []).map((p) => p.id));
+  const ids = new Set(found.map((i) => i.id));
+  const pinnedOnly = (ct.pinned || []).filter((p) => !ids.has(p.id)).map((p) => ({ ...p, pinned: true }));
+  return [...pinnedOnly, ...found.map((i) => (pinIds.has(i.id) ? { ...i, pinned: true } : i))]
+    .sort((a, b) => (b.ts || 0) - (a.ts || 0));
+}
+
+function themeItems(id) {
+  const ct = customThemes().find((t) => t.id === id);
+  if (ct) return customItems(ct);
+  return (S.news?.items || []).filter((i) => i.themes.includes(id));
+}
+
+const scoped = (items) => (S.scope === 'entrambe' ? items : items.filter((i) => i.scope === S.scope));
+function searched(items) {
+  if (!S.q) return items;
+  const q = normTxt(S.q);
+  return items.filter((i) => normTxt(`${i.title} ${i.summary || ''} ${i.outlet || ''}`).includes(q));
+}
+const bySource = (items) => (S.src === 'tutte' ? items : items.filter((i) => i.source === S.src));
+
+function ago(ts) {
+  if (!ts) return '';
+  const s = Date.now() / 1000 - ts;
+  if (s < 90) return 'adesso';
+  if (s < 3600) return `${Math.round(s / 60)} min fa`;
+  if (s < 86400) { const h = Math.round(s / 3600); return h === 1 ? '1 ora fa' : `${h} ore fa`; }
+  if (s < 172800) return 'ieri';
+  return new Date(ts * 1000).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
+}
+
+function route() {
+  return location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
+}
+
+/* ---------------- frammenti ---------------- */
+const tagHTML = (id) => {
+  const t = themeById(id);
+  return t ? `<a class="tag" href="#/tema/${esc(id)}" style="--c:${esc(t.color)}">${esc(t.name)}</a>` : '';
+};
+const extLink = (href, text) => `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>`;
+
+function clusterHTML(c, isLead) {
+  const map = byId();
+  const L = map.get(c.lead);
+  if (!L) return '';
+  const color = themeColor(c.themes[0]);
+  const members = c.items.map((id) => map.get(id)).filter(Boolean);
+  const sq = Math.min(c.coverage, 16);
+  const listId = `o-${c.id}`;
+  const cover = `
+    <div class="cover">
+      <span class="meter" aria-hidden="true">${'<i></i>'.repeat(sq)}</span>
+      <span>Riportata da ${c.coverage} testate</span>
+      <span>${ago(c.ts)}</span>
+      <span>${SCOPE[c.scope]}</span>
+      <button class="linkbtn" type="button" data-toggle="${listId}" aria-expanded="false" aria-controls="${listId}">Mostra gli articoli (${members.length})</button>
+    </div>`;
+  const list = `<ul class="outlets" id="${listId}" hidden>${members.map((m) =>
+    `<li><b>${esc(m.outlet || m.sourceName)}</b> ${extLink(m.link, m.title)}</li>`).join('')}</ul>`;
+  if (isLead) {
+    const img = L.image ? `<img src="${esc(L.image)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
+    return `<article class="lead" style="--c:${color}">${img}
+      <div class="inner">
+        <h3>${extLink(L.link, L.title)}</h3>
+        ${L.summary ? `<p class="sum">${esc(L.summary)}</p>` : ''}
+        ${cover}
+        <div class="meta" style="margin-top:10px">${c.themes.map(tagHTML).join('')}</div>
+        ${list}
+      </div></article>`;
+  }
+  return `<article class="story" style="--c:${color}"><h3>${extLink(L.link, L.title)}</h3>${cover}${list}</article>`;
+}
+
+function miniHTML(it) {
+  return `<li>${extLink(it.link, it.title)}
+    <span class="meta"><span class="src">${esc(it.outlet || it.sourceName)}</span><span>${ago(it.ts)}</span></span></li>`;
+}
+
+function cardHTML(it, customId) {
+  S.rendered.set(it.id, it);
+  const color = themeColor(it.themes?.[0]);
+  const customs = customThemes();
+  let action = '';
+  if (customId && it.pinned) {
+    action = `<button class="btn ghost" type="button" data-unpin="${esc(it.id)}" data-theme="${esc(customId)}">Rimuovi dal tema</button>`;
+  } else if (customs.length) {
+    action = `<label><span class="sr">Salva in un tuo tema</span>
+      <select data-pin="${esc(it.id)}"><option value="">Salva in un tema…</option>
+      ${customs.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select></label>`;
+  }
+  const img = it.image
+    ? `<a class="thumb" href="${esc(it.link)}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="${esc(it.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('.card').classList.remove('has-img');this.parentNode.remove()"></a>`
+    : '';
+  const via = it.outlet && it.outlet !== it.sourceName ? `<span>via ${esc(it.sourceName)}</span>` : '';
+  return `<article class="card${it.image ? ' has-img' : ''}" style="--c:${color}">
+    ${img}
+    <div>
+      <h3>${extLink(it.link, it.title)}</h3>
+      ${it.summary ? `<p class="sum">${esc(it.summary)}</p>` : ''}
+      <div class="meta">
+        <span class="src">${esc(it.outlet || it.sourceName)}</span>${via}
+        <span>${ago(it.ts)}</span><span>${SCOPE[it.scope] || ''}</span>
+        ${(it.themes || []).map(tagHTML).join('')}
+        ${it.pinned ? '<span>Salvata da te</span>' : ''}
+      </div>
+    </div>
+    <div class="actions">${action}</div>
+  </article>`;
+}
+
+/* ---------------- pagine ---------------- */
+function renderHome() {
+  const map = byId();
+  let clusters = S.news.clusters.filter((c) => S.scope === 'entrambe' || c.scope === S.scope);
+  if (S.q) {
+    const q = normTxt(S.q);
+    clusters = clusters.filter((c) => c.items.some((id) => normTxt(map.get(id)?.title).includes(q)));
+  }
+  const core = S.news.coreSources.map(sourceName);
+  const coreTxt = core.length === 2 ? `sia da ${core[0]} sia da ${core[1]}` : `da più fonti principali (${core.join(', ')})`;
+
+  let h = `<section class="common" aria-labelledby="common-h">
+    <div class="section-head"><h2 id="common-h">Le notizie in comune</h2>
+    <p>Storie delle ultime 48 ore riportate ${esc(coreTxt)}, ordinate per numero di testate e attualità.</p></div>`;
+  if (!clusters.length) {
+    h += `<p class="empty">Nessuna storia in comune ${S.scope !== 'entrambe' ? 'per questo ambito ' : ''}in questo momento. Prova con “Aggiorna” fra qualche minuto.</p>`;
+  } else {
+    h += `<div class="common-grid">${clusterHTML(clusters[0], true)}
+      <div class="stories">${clusters.slice(1, 8).map((c) => clusterHTML(c, false)).join('')}</div></div>`;
+  }
+  h += '</section>';
+
+  const cols = S.scope === 'entrambe' ? ['nazionale', 'internazionale'] : [S.scope];
+  const order = [...baseThemes().filter((t) => t.id !== 'altro'), ...customThemes(), ...baseThemes().filter((t) => t.id === 'altro')];
+  h += `<section class="scopes" style="--cols:${cols.length}" aria-label="Notizie per tema">`;
+  for (const sc of cols) {
+    h += `<div class="scope-col"><h2>${SCOPE[sc]}</h2><p>${sc === 'nazionale' ? 'Le notizie più recenti dall’Italia, tema per tema.' : 'Le notizie più recenti dal mondo, tema per tema.'}</p>`;
+    let any = false;
+    for (const t of order) {
+      const its = searched(themeItems(t.id).filter((i) => i.scope === sc));
+      if (!its.length) continue;
+      any = true;
+      h += `<div class="tblock" style="--c:${esc(t.color)}"><header><h3>${esc(t.name)}</h3>
+        <a href="#/tema/${esc(t.id)}">Tutte (${its.length})</a></header>
+        <ul class="mini">${its.slice(0, 4).map(miniHTML).join('')}</ul></div>`;
+    }
+    if (!any) h += '<p class="empty">Nessuna notizia trovata.</p>';
+    h += '</div>';
+  }
+  return h + '</section>';
+}
+
+function renderList(items, customId) {
+  const pool = searched(scoped(items));
+  const counts = new Map();
+  pool.forEach((i) => counts.set(i.source, (counts.get(i.source) || 0) + 1));
+  if (S.src !== 'tutte' && !counts.has(S.src)) S.src = 'tutte';
+  const shown = bySource(pool);
+  let h = '<div class="filters" role="group" aria-label="Filtra per fonte">';
+  h += `<button type="button" class="chip" data-chip-src="tutte" aria-pressed="${S.src === 'tutte'}">Tutte le fonti (${pool.length})</button>`;
+  for (const [id, n] of counts) {
+    h += `<button type="button" class="chip" data-chip-src="${esc(id)}" aria-pressed="${S.src === id}">${esc(sourceName(id))} (${n})</button>`;
+  }
+  h += '</div>';
+  if (!shown.length) {
+    h += `<p class="empty">Nessuna notizia corrisponde ai filtri scelti. ${S.q ? 'Prova a cambiare la ricerca o ' : 'Prova a '}selezionare “Entrambe” in alto.</p>`;
+    return h;
+  }
+  h += `<div class="list">${shown.slice(0, S.limit).map((i) => cardHTML(i, customId)).join('')}</div>`;
+  if (shown.length > S.limit) {
+    h += `<div class="more"><button type="button" class="btn ghost" data-more>Mostra altre notizie (${shown.length - S.limit})</button></div>`;
+  }
+  return h;
+}
+
+function renderTheme(id) {
+  const t = themeById(id);
+  if (!t) return '<p class="empty">Questo tema non esiste più. <a href="#/">Torna alla prima pagina</a>.</p>';
+  let h = '';
+  if (isCustom(t)) {
+    const parts = [];
+    if (t.themes?.length) parts.push('temi: ' + t.themes.map((x) => themeById(x)?.name || x).join(', '));
+    if (t.keywords?.length) parts.push('parole chiave: ' + t.keywords.join(', '));
+    if (t.sources?.length) parts.push('solo da: ' + t.sources.map(sourceName).join(', '));
+    if (t.scope && t.scope !== 'tutte') parts.push('ambito ' + SCOPE[t.scope].toLowerCase());
+    h += `<div class="section-head"><p>Il tuo tema raccoglie ${esc(parts.join('; ') || 'solo le notizie che salvi a mano')}.</p>
+      <a class="btn ghost" href="#/temi/${esc(t.id)}/modifica">Modifica il tema</a></div>`;
+  }
+  return h + renderList(themeItems(id), isCustom(t) ? t.id : null);
+}
+
+function renderSources() {
+  const stats = S.news?.stats || {};
+  const themeOpts = baseThemes().filter((t) => t.id !== 'altro')
+    .map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
+  let h = `<div class="panel"><h2>Le tue fonti</h2>
+    <p>RaiNews e Google News sono le fonti principali: la prima pagina mostra le storie che riportano entrambe. ${MODE === 'static'
+      ? 'Togli la spunta a una fonte per nasconderla da tutte le pagine: la scelta vale solo su questo browser.'
+      : 'Disattiva una fonte per toglierla da tutte le pagine.'}</p>
+    <ul class="srclist">`;
+  for (const s of S.config.sources) {
+    const st = stats[s.id] || { items: 0, errors: [] };
+    const on = s.enabled !== false;
+    const info = [`${s.feeds.length} ${s.feeds.length === 1 ? 'feed' : 'feed'}`];
+    if (on) info.push(`${st.items} notizie ora`);
+    if (s.core) info.push('fonte principale');
+    if (s.scope && s.scope !== 'auto') info.push(`ambito ${SCOPE[s.scope].toLowerCase()}`);
+    h += `<li class="srcitem" style="--c:${esc(s.color)}"><span class="swatch"></span>
+      <div><div class="name">${esc(s.name)}</div><div class="info">${esc(info.join(', '))}</div>
+      ${on && st.errors?.length ? `<div class="err">${st.errors.length} feed non raggiungibili ora (${esc(st.errors[0].error)})</div>` : ''}</div>
+      <div class="ctrl"><label class="toggle"><input type="checkbox" data-toggle-src="${esc(s.id)}" ${on ? 'checked' : ''}> Attiva</label>
+      ${s.builtin || MODE === 'static' ? '' : `<button type="button" class="btn danger" data-del-src="${esc(s.id)}">Elimina</button>`}</div></li>`;
+  }
+  h += '</ul></div>';
+  if (MODE === 'static') {
+    const repo = S.config.repo;
+    h += `<div class="panel"><h2>Aggiungere altri siti</h2>
+      <p>In questa versione web le fonti sono le stesse per tutti e le notizie vengono raccolte ogni 30 minuti.
+      Il proprietario del sito aggiunge nuove fonti nel file <code>fonti.json</code> del repository${repo
+        ? ` (<a href="https://github.com/${esc(repo)}/edit/main/fonti.json" target="_blank" rel="noopener noreferrer">modifica fonti.json su GitHub</a>)` : ''}:
+      al successivo aggiornamento compaiono qui per tutti.</p></div>`;
+    return h;
+  }
+  h += `
+
+  <div class="panel"><h2>Aggiungi un sito</h2>
+    <p>Incolla l’indirizzo di un sito di notizie o direttamente del suo feed RSS. Cerco io il feed nella pagina.</p>
+    <form class="form" id="addSource">
+      <label class="field">Indirizzo del sito o del feed
+        <input name="url" type="url" inputmode="url" required placeholder="https://www.ansa.it">
+      </label>
+      <div class="row">
+        <label class="field">Nome <small>Facoltativo: se lo lasci vuoto uso il titolo del feed.</small>
+          <input name="name" type="text" maxlength="60"></label>
+        <label class="field">Ambito
+          <select name="scope"><option value="auto">Automatico, in base al testo</option>
+          <option value="nazionale">Sempre nazionale</option><option value="internazionale">Sempre internazionale</option></select></label>
+        <label class="field">Tema prevalente
+          <select name="theme"><option value="auto">Automatico, in base al testo</option>${themeOpts}</select></label>
+      </div>
+      <div class="form-actions"><button class="btn" type="submit">Aggiungi la fonte</button></div>
+    </form>
+  </div>
+
+  <div class="panel"><h2>Segui un argomento su Google News</h2>
+    <p>Aggiunge come fonte i risultati di Google News degli ultimi due giorni per le parole che scrivi.</p>
+    <form class="form" id="addSearch">
+      <div class="row">
+        <label class="field">Parole da cercare <input name="q" type="text" required placeholder="esplorazione spaziale"></label>
+        <label class="field">Tema prevalente
+          <select name="theme"><option value="auto">Automatico, in base al testo</option>${themeOpts}</select></label>
+      </div>
+      <div class="form-actions"><button class="btn" type="submit">Segui l’argomento</button></div>
+    </form>
+  </div>`;
+  return h;
+}
+
+function renderEditor(id) {
+  const existing = id ? customThemes().find((x) => x.id === id) : null;
+  if (id && !existing) return '<p class="empty">Questo tema non esiste più. <a href="#/temi/nuovo">Creane uno nuovo</a>.</p>';
+  const d = existing || { name: '', color: PALETTE[customThemes().length % PALETTE.length], themes: [], keywords: [], sources: [], scope: 'tutte' };
+  const themeChecks = baseThemes().filter((t) => t.id !== 'altro').map((t) =>
+    `<label class="check" style="--c:${esc(t.color)}"><input type="checkbox" name="themes" value="${esc(t.id)}" ${d.themes.includes(t.id) ? 'checked' : ''}>${esc(t.name)}</label>`).join('');
+  const srcChecks = S.config.sources.map((s) =>
+    `<label class="check" style="--c:${esc(s.color)}"><input type="checkbox" name="sources" value="${esc(s.id)}" ${d.sources.includes(s.id) ? 'checked' : ''}>${esc(s.name)}</label>`).join('');
+  const colors = PALETTE.map((c, i) =>
+    `<label style="--c:${c}"><input type="radio" name="color" value="${c}" ${c === d.color ? 'checked' : ''} aria-label="Colore ${i + 1}"></label>`).join('');
+  return `<div class="panel">
+    <p>Un tema tuo unisce i temi che scegli e le notizie che contengono le tue parole chiave. Puoi anche salvarci a mano singole notizie da qualsiasi elenco.${MODE === 'static' ? ' I tuoi temi restano salvati in questo browser.' : ''}</p>
+    <form class="form" id="themeForm" data-id="${esc(existing?.id || '')}">
+      <div class="row">
+        <label class="field">Nome del tema <input name="name" type="text" required maxlength="40" value="${esc(d.name)}" placeholder="Spazio e universo"></label>
+        <div class="field">Colore<div class="colors" role="radiogroup" aria-label="Colore del tema">${colors}</div></div>
+      </div>
+      <fieldset class="checks"><legend>Temi da unire</legend>${themeChecks}</fieldset>
+      <label class="field">Parole chiave <small>Separate da virgola. Entra nel tema ogni notizia che ne contiene almeno una.</small>
+        <input name="keywords" type="text" value="${esc(d.keywords.join(', '))}" placeholder="marte, telescopio, astronauti"></label>
+      <fieldset class="checks"><legend>Solo da queste fonti <small style="font-weight:400;color:var(--muted)">(nessuna scelta = tutte)</small></legend>${srcChecks}</fieldset>
+      <label class="field" style="max-width:320px">Ambito
+        <select name="scope">
+          <option value="tutte" ${d.scope === 'tutte' ? 'selected' : ''}>Nazionale e internazionale</option>
+          <option value="nazionale" ${d.scope === 'nazionale' ? 'selected' : ''}>Solo nazionale</option>
+          <option value="internazionale" ${d.scope === 'internazionale' ? 'selected' : ''}>Solo internazionale</option>
+        </select></label>
+      <div class="preview" id="preview" aria-live="polite"></div>
+      <div class="form-actions">
+        <button class="btn" type="submit">${existing ? 'Salva le modifiche' : 'Crea il tema'}</button>
+        <a class="btn ghost" href="${existing ? `#/tema/${esc(existing.id)}` : '#/'}" style="text-decoration:none">Annulla</a>
+        ${existing ? `<button class="btn danger" type="button" data-del-theme="${esc(existing.id)}">Elimina il tema</button>` : ''}
+      </div>
+    </form></div>`;
+}
+
+function readThemeForm(form) {
+  const fd = new FormData(form);
+  return {
+    id: form.dataset.id || undefined,
+    name: String(fd.get('name') || '').trim(),
+    color: fd.get('color') || PALETTE[0],
+    themes: fd.getAll('themes'),
+    keywords: String(fd.get('keywords') || '').split(',').map((s) => s.trim()).filter(Boolean),
+    sources: fd.getAll('sources'),
+    scope: fd.get('scope') || 'tutte',
+    pinned: customThemes().find((t) => t.id === form.dataset.id)?.pinned || [],
+  };
+}
+
+function updatePreview() {
+  const form = $('#themeForm');
+  const box = $('#preview');
+  if (!form || !box || !S.news) return;
+  const draft = readThemeForm(form);
+  if (!draft.themes.length && !draft.keywords.length && !draft.sources.length) {
+    box.innerHTML = '<p class="empty">Scegli almeno un tema, una parola chiave o una fonte per vedere quali notizie entrano.</p>';
+    return;
+  }
+  const its = customItems(draft);
+  box.innerHTML = `<h3>${its.length} notizie entrano ora in questo tema</h3>
+    <ul>${its.slice(0, 6).map((i) => `<li>${esc(i.title)} <span class="meta" style="display:inline">${esc(i.outlet || i.sourceName)}</span></li>`).join('')}</ul>`;
+}
+
+/* ---------------- intestazione, barra scorrevole, rendering ---------------- */
+function setStatus() {
+  const el = $('#status');
+  if (S.loading && !S.news) { el.textContent = 'Raccolgo le notizie dalle fonti…'; return; }
+  if (S.loading) { el.textContent = 'Aggiorno le notizie…'; return; }
+  if (!S.news) { el.textContent = ''; return; }
+  const active = S.config.sources.filter((s) => s.enabled !== false).length;
+  const time = new Date(S.news.generated * 1000).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+  const day = new Date(S.news.generated * 1000).toDateString() === new Date().toDateString() ? '' : ` del ${new Date(S.news.generated * 1000).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' })}`;
+  el.textContent = `${S.news.items.length} notizie da ${active} fonti, aggiornate alle ${time}${day}.`
+    + (S.config.public ? ' Apri un titolo per leggere l’articolo sul sito della testata.' : '');
+}
+
+function setHeadline(p) {
+  const h = $('#headline');
+  h.style.removeProperty('--hc');
+  let title;
+  if (!p.length) {
+    const d = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+    title = d.charAt(0).toUpperCase() + d.slice(1);
+  } else if (p[0] === 'tutte') title = 'Tutte le notizie';
+  else if (p[0] === 'tema') {
+    const t = themeById(p[1]);
+    title = t ? t.name : 'Tema';
+    if (t) h.style.setProperty('--hc', t.color);
+  } else if (p[0] === 'fonti') title = 'Fonti di notizie';
+  else if (p[0] === 'temi' && p[1] === 'nuovo') title = 'Nuovo tema';
+  else if (p[0] === 'temi') title = 'Modifica il tema';
+  else title = 'Notiziario';
+  h.textContent = title;
+  document.title = p.length ? `${title} – Notiziario` : 'Notiziario';
+}
+
+function renderNav() {
+  const nav = $('#nav');
+  nav.className = 'nav';
+  const cur = route().join('/');
+  const count = (id) => (S.news ? scoped(themeItems(id)).length : '');
+  const link = (href, label, o = {}) => `<a href="#/${href}" ${cur === href ? 'aria-current="page"' : ''} style="--c:${o.color || 'var(--ink)'}">
+      ${o.color ? '<span class="swatch"></span>' : ''}<span>${esc(label)}</span>${o.count !== undefined && o.count !== '' ? `<span class="count">${o.count}</span>` : ''}</a>`;
+  let h = link('', 'Prima pagina');
+  h += link('tutte', 'Tutte le notizie', { count: S.news ? scoped(S.news.items).length : '' });
+  h += '<div class="nav-group">Temi</div>';
+  for (const t of baseThemes()) h += link(`tema/${t.id}`, t.name, { color: t.color, count: count(t.id) });
+  h += '<div class="nav-group">I tuoi temi</div>';
+  for (const t of customThemes()) h += link(`tema/${t.id}`, t.name, { color: t.color, count: count(t.id) });
+  h += `<a class="add" href="#/temi/nuovo" ${cur === 'temi/nuovo' ? 'aria-current="page"' : ''}><span class="swatch"></span><span>Crea un tema</span></a>`;
+  h += '<div class="nav-group">Impostazioni</div>';
+  h += link('fonti', 'Fonti di notizie', { count: S.config ? S.config.sources.filter((s) => s.enabled !== false).length : '' });
+  nav.innerHTML = h;
+}
+
+function renderTicker() {
+  const track = $('#tickerTrack');
+  if (!S.news) {
+    track.innerHTML = `<span class="ticker-item" style="--c:#8A96A8">${S.error ? 'Notizie non disponibili: il server non risponde.' : 'Raccolgo le notizie più importanti…'}</span>`;
+    track.style.animation = 'none';
+    return;
+  }
+  if (S.tickerGen === S.news.generated) return;   // non far ripartire lo scorrimento a ogni clic
+  S.tickerGen = S.news.generated;
+  const map = byId();
+  const picks = S.news.clusters.slice(0, 14).map((c) => ({ it: map.get(c.lead), c })).filter((p) => p.it);
+  if (picks.length < 10) {
+    const have = new Set(picks.map((p) => p.it.id));
+    for (const it of S.news.items) {
+      if (picks.length >= 14) break;
+      if (!have.has(it.id) && S.news.coreSources.includes(it.source)) picks.push({ it, c: null });
+    }
+  }
+  const one = (tab) => picks.map(({ it, c }) => {
+    const color = themeColor((c ? c.themes : it.themes)[0]);
+    const note = c ? `${c.coverage} testate, ${SCOPE[c.scope].toLowerCase()}` : `${it.outlet || it.sourceName}, ${ago(it.ts)}`;
+    return `<a class="ticker-item" href="${esc(it.link)}" target="_blank" rel="noopener noreferrer" style="--c:${color}" ${tab}>${esc(it.title)} <small>${esc(note)}</small></a>`;
+  }).join('');
+  track.innerHTML = one('') + `<span aria-hidden="true" style="display:contents">${one('tabindex="-1"')}</span>`;
+  track.style.animation = '';
+  requestAnimationFrame(() => {
+    const half = track.scrollWidth / 2;
+    track.style.setProperty('--dur', `${Math.max(40, Math.round(half / 65))}s`);
+  });
+}
+
+function renderMain() {
+  const main = $('#main');
+  const p = route();
+  S.rendered = new Map();
+  if (!S.news) {
+    main.innerHTML = S.error
+      ? `<div class="error-box"><p><strong>Non riesco a caricare le notizie.</strong></p><p>${esc(S.error)}</p></div>`
+      : '<p class="loading">Carico le notizie da RaiNews, Google News e Samsung Newsroom…</p>';
+    return;
+  }
+  let h;
+  if (!p.length) h = renderHome();
+  else if (p[0] === 'tutte') h = renderList(S.news.items, null);
+  else if (p[0] === 'tema') h = renderTheme(p[1]);
+  else if (p[0] === 'fonti') h = renderSources();
+  else if (p[0] === 'temi' && p[1] === 'nuovo') h = renderEditor(null);
+  else if (p[0] === 'temi' && p[2] === 'modifica') h = renderEditor(p[1]);
+  else h = '<p class="empty">Pagina non trovata. <a href="#/">Torna alla prima pagina</a>.</p>';
+  main.innerHTML = h;
+  updatePreview();
+}
+
+function render() {
+  const p = route();
+  setHeadline(p);
+  setStatus();
+  renderNav();
+  renderMain();
+  renderTicker();
+  document.querySelectorAll('#scope button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.scope === S.scope)));
+}
+
+/* ---------------- interazioni ---------------- */
+let toastTimer;
+function toast(msg, bad = false) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.toggle('bad', bad);
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), bad ? 6000 : 2800);
+}
+
+async function busy(btn, fn) {
+  const label = btn?.textContent;
+  if (btn) { btn.disabled = true; btn.textContent = 'Attendi…'; }
+  try { await fn(); } catch (e) { toast(e.message, true); }
+  finally { if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = label; } }
+}
+
+document.addEventListener('click', async (e) => {
+  const t = e.target.closest('button, [data-toggle]');
+  if (!t) return;
+  if (t.dataset.scope) {
+    S.scope = t.dataset.scope; S.limit = PAGE;
+    render();
+  } else if (t.dataset.toggle) {
+    const list = document.getElementById(t.dataset.toggle);
+    const open = list.hidden;
+    list.hidden = !open;
+    t.setAttribute('aria-expanded', String(open));
+    t.textContent = open ? 'Nascondi gli articoli' : `Mostra gli articoli (${list.children.length})`;
+  } else if (t.dataset.chipSrc) {
+    S.src = t.dataset.chipSrc; S.limit = PAGE;
+    renderMain();
+  } else if (t.hasAttribute('data-more')) {
+    S.limit += PAGE;
+    renderMain();
+  } else if (t.dataset.delSrc) {
+    const name = sourceName(t.dataset.delSrc);
+    if (!confirm(`Eliminare la fonte “${name}”? Le sue notizie spariranno da tutte le pagine.`)) return;
+    await busy(t, async () => {
+      await api(`/api/sources/${encodeURIComponent(t.dataset.delSrc)}`, { method: 'DELETE' });
+      toast(`Fonte eliminata: ${name}`);
+      await load();
+    });
+  } else if (t.dataset.delTheme) {
+    const th = customThemes().find((x) => x.id === t.dataset.delTheme);
+    if (!confirm(`Eliminare il tema “${th?.name}”? Le notizie salvate a mano in questo tema andranno perse.`)) return;
+    await busy(t, async () => {
+      await store.deleteTheme(t.dataset.delTheme);
+      await reloadConfig();
+      toast('Tema eliminato');
+      location.hash = '#/';
+    });
+  } else if (t.dataset.unpin) {
+    await busy(t, async () => {
+      await store.unpin(t.dataset.theme, t.dataset.unpin);
+      await reloadConfig();
+      toast('Notizia rimossa dal tema');
+      render();
+    });
+  } else if (t.id === 'refresh') {
+    load(true);
+  } else if (t.id === 'tickerPause') {
+    const paused = $('#ticker').classList.toggle('paused');
+    t.setAttribute('aria-pressed', String(paused));
+    t.textContent = paused ? 'Riprendi' : 'Pausa';
+  }
+});
+
+document.addEventListener('change', async (e) => {
+  const el = e.target;
+  if (el.dataset.pin !== undefined && el.value) {
+    const themeId = el.value;
+    const item = S.rendered.get(el.dataset.pin);
+    el.value = '';
+    try {
+      await store.pin(themeId, item);
+      await reloadConfig();
+      toast(`Notizia salvata in “${themeById(themeId)?.name}”`);
+      renderNav();
+    } catch (err) { toast(err.message, true); }
+  } else if (el.dataset.toggleSrc) {
+    el.disabled = true;
+    try {
+      await store.toggleSource(el.dataset.toggleSrc);
+      toast(el.checked ? 'Fonte attivata' : 'Fonte disattivata');
+      if (MODE === 'server') await load(); else { applyLocal(); render(); }
+    } catch (err) { toast(err.message, true); el.disabled = false; }
+  }
+});
+
+document.addEventListener('input', (e) => {
+  if (e.target.closest('#themeForm')) updatePreview();
+});
+
+document.addEventListener('submit', async (e) => {
+  const form = e.target;
+  e.preventDefault();
+  const btn = form.querySelector('[type=submit]');
+  if (form.id === 'addSource') {
+    const fd = new FormData(form);
+    await busy(btn, async () => {
+      const r = await api('/api/sources', { method: 'POST', body: {
+        url: fd.get('url'), name: fd.get('name'), scope: fd.get('scope'), theme: fd.get('theme'),
+        color: PALETTE[S.config.sources.length % PALETTE.length],
+      } });
+      toast(`Fonte aggiunta: ${r.source.name} (${r.found} notizie nel feed)`);
+      form.reset();
+      await load();
+    });
+  } else if (form.id === 'addSearch') {
+    const fd = new FormData(form);
+    const q = String(fd.get('q') || '').trim();
+    if (!q) return;
+    const url = `https://news.google.com/rss/search?q=${encodeURIComponent(q + ' when:2d')}&hl=it&gl=IT&ceid=IT:it`;
+    await busy(btn, async () => {
+      const r = await api('/api/sources', { method: 'POST', body: {
+        url, name: `Google News: ${q}`, scope: 'auto', theme: fd.get('theme'),
+        color: PALETTE[S.config.sources.length % PALETTE.length],
+      } });
+      toast(`Ora segui “${q}” (${r.found} notizie trovate)`);
+      form.reset();
+      await load();
+    });
+  } else if (form.id === 'themeForm') {
+    const draft = readThemeForm(form);
+    if (!draft.name) { toast('Dai un nome al tema.', true); return; }
+    await busy(btn, async () => {
+      const th = await store.saveTheme(draft);
+      await reloadConfig();
+      toast(draft.id ? 'Modifiche salvate' : `Tema creato: ${th.name}`);
+      location.hash = `#/tema/${encodeURIComponent(th.id)}`;
+    });
+  }
+});
+
+let qTimer;
+$('#q').addEventListener('input', (e) => {
+  clearTimeout(qTimer);
+  qTimer = setTimeout(() => { S.q = e.target.value.trim(); S.limit = PAGE; renderMain(); }, 200);
+});
+
+window.addEventListener('hashchange', () => {
+  S.src = 'tutte'; S.limit = PAGE;
+  render();
+  window.scrollTo(0, 0);
+});
+
+render();
+load();
+setInterval(() => { if (!document.hidden) load(); }, 10 * 60 * 1000);
