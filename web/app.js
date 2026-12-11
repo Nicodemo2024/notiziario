@@ -574,7 +574,34 @@ function renderNav() {
   h += '<div class="nav-group">Impostazioni</div>';
   h += link('fonti', 'Fonti di notizie', { count: S.config ? S.config.sources.filter((s) => s.enabled !== false).length : '' });
   nav.innerHTML = h;
+  renderQuick(cur);
 }
+
+/* Riga di temi scorrevole, visibile solo su smartphone e pieghevoli */
+function renderQuick(cur) {
+  const quick = $('#quick');
+  if (!quick) return;
+  const chip = (href, label, color) => `<a href="#/${href}" ${cur === href ? 'aria-current="page"' : ''} style="--c:${color || 'var(--ink)'}">${color ? '<span class="swatch"></span>' : ''}${esc(label)}</a>`;
+  let h = chip('', 'Prima pagina') + chip('tutte', 'Tutte');
+  for (const t of [...baseThemes(), ...customThemes()]) h += chip(`tema/${t.id}`, t.name, t.color);
+  quick.innerHTML = h;
+  const active = quick.querySelector('[aria-current="page"]');
+  if (active) active.scrollIntoView({ block: 'nearest', inline: 'center' });
+}
+
+/* Menu a scomparsa su schermi stretti */
+function setMenu(open) {
+  document.body.classList.toggle('menu-open', open);
+  $('#menuBtn').setAttribute('aria-expanded', String(open));
+  $('#scrim').hidden = !open;
+  if (open) $('#nav a[aria-current="page"], #nav a')?.focus();
+}
+$('#menuBtn').addEventListener('click', () => setMenu(!document.body.classList.contains('menu-open')));
+$('#scrim').addEventListener('click', () => setMenu(false));
+$('#nav').addEventListener('click', (e) => { if (e.target.closest('a')) setMenu(false); });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && document.body.classList.contains('menu-open')) { setMenu(false); $('#menuBtn').focus(); }
+});
 
 function renderTicker() {
   const track = $('#tickerTrack');
@@ -599,7 +626,7 @@ function renderTicker() {
     const note = c ? `${c.coverage} testate, ${SCOPE[c.scope].toLowerCase()}` : `${it.outlet || it.sourceName}, ${ago(it.ts)}`;
     return `<a class="ticker-item" href="${esc(it.link)}" target="_blank" rel="noopener noreferrer" style="--c:${color}" ${tab}>${esc(it.title)} <small>${esc(note)}</small></a>`;
   }).join('');
-  track.innerHTML = one('') + `<span aria-hidden="true" style="display:contents">${one('tabindex="-1"')}</span>`;
+  track.innerHTML = one('') + `<span class="dup" aria-hidden="true">${one('tabindex="-1"')}</span>`;
   track.style.animation = '';
   requestAnimationFrame(() => {
     const half = track.scrollWidth / 2;

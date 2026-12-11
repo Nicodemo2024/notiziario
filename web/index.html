@@ -2,8 +2,16 @@
 <html lang="it">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Notiziario</title>
+  <meta name="description" content="Le notizie del giorno da RaiNews, Google News, ANSA, BBC e altre testate, divise per tema.">
+  <meta name="theme-color" content="#EDF0F4" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0F1623" media="(prefers-color-scheme: dark)">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Notiziario">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;1,8..60,400&display=swap" rel="stylesheet">
@@ -14,10 +22,15 @@
   <div class="shell">
     <aside class="side" aria-label="Navigazione">
       <a class="brand" href="#/">Notiziario</a>
-      <nav id="nav"></nav>
+      <button type="button" class="menu-btn" id="menuBtn" aria-label="Menu" aria-expanded="false" aria-controls="nav">
+        <span class="menu-bars" aria-hidden="true"></span><span>Menu</span>
+      </button>
+      <nav id="nav" aria-label="Pagine e temi"></nav>
     </aside>
+    <div class="scrim" id="scrim" hidden></div>
 
     <div class="page">
+      <nav class="quick" id="quick" aria-label="Temi"></nav>
       <header class="top">
         <div class="masthead">
           <h1 id="headline">Notiziario</h1>
