@@ -39,6 +39,7 @@ async function api(path, opts = {}) {
 let MODE = null;
 
 async function detectMode() {
+  if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) return 'static';
   try {
     const r = await fetch('/api/config', { cache: 'no-store' });
     if (r.ok && (r.headers.get('content-type') || '').includes('json')) return 'server';
