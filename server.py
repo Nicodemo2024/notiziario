@@ -994,6 +994,13 @@ def build_static(outdir, public):
             it["summary"] = ""
             it["image"] = None
     cfg = load_config()
+    # I temi personali di config.json diventano "temi del sito", visibili a tutti i visitatori
+    shared_themes = json.loads(json.dumps(cfg.get("customThemes", [])))
+    if public:
+        for th in shared_themes:
+            for p in th.get("pinned", []):
+                p["summary"] = ""
+                p["image"] = None
     out = os.path.abspath(outdir)
     shutil.copytree(WEB, out, dirs_exist_ok=True)
     # Versione nei nomi di CSS e JS: il browser non mescola mai pagina nuova e script vecchio
@@ -1011,7 +1018,7 @@ def build_static(outdir, public):
     with open(os.path.join(out, "data", "config.json"), "w", encoding="utf-8") as f:
         json.dump({
             "sources": [s for s in cfg["sources"] if s.get("enabled", True)],
-            "customThemes": [],
+            "customThemes": shared_themes,
             "public": public,
             "repo": os.environ.get("GITHUB_REPOSITORY", ""),
         }, f, ensure_ascii=False)

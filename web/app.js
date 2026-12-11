@@ -66,7 +66,13 @@ function applyLocal() {
   const clusters = S.rawNews.clusters.filter((c) => ids.has(c.lead))
     .map((c) => ({ ...c, items: c.items.filter((id) => ids.has(id)) }));
   S.news = { ...S.rawNews, items, clusters };
-  S.config = { ...S.baseConfig, sources, customThemes: lsGet('themes', []) };
+  // temi del sito (da config.json del repository) + temi creati in questo browser
+  const local = lsGet('themes', []);
+  const hiddenThemes = new Set(lsGet('hiddenThemes', []));
+  const shared = (S.baseConfig.customThemes || [])
+    .filter((t) => !hiddenThemes.has(t.id) && !local.some((l) => l.id === t.id))
+    .map((t) => ({ ...t, shared: true }));
+  S.config = { ...S.baseConfig, sources, customThemes: [...shared, ...local] };
   S.byId = null;
   S.tickerGen = null;
 }
@@ -107,6 +113,16 @@ function newThemeId(name) {
   return 't-' + normTxt(name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) + '-' + Math.random().toString(16).slice(2, 6);
 }
 
+/* Temi salvati nel browser; un tema del sito modificato qui diventa una copia locale */
+function localThemesWith(themeId) {
+  const list = lsGet('themes', []);
+  if (!list.some((t) => t.id === themeId)) {
+    const shared = (S.baseConfig?.customThemes || []).find((t) => t.id === themeId);
+    if (shared) list.push(JSON.parse(JSON.stringify(shared)));
+  }
+  return list;
+}
+
 /* Operazioni su temi e fonti, valide in entrambe le modalità */
 const store = {
   async saveTheme(draft) {
@@ -114,17 +130,21 @@ const store = {
     const list = lsGet('themes', []);
     const th = { ...draft, id: draft.id || newThemeId(draft.name) };
     const i = list.findIndex((t) => t.id === th.id);
-    if (i >= 0) { th.pinned = list[i].pinned || []; list[i] = th; } else { th.pinned = []; list.push(th); }
+    delete th.shared;
+    if (i >= 0) { th.pinned = list[i].pinned || []; list[i] = th; } else { th.pinned = draft.pinned || []; list.push(th); }
     lsSet('themes', list);
     return th;
   },
   async deleteTheme(id) {
     if (MODE === 'server') return api(`/api/themes/${encodeURIComponent(id)}`, { method: 'DELETE' });
     lsSet('themes', lsGet('themes', []).filter((t) => t.id !== id));
+    if ((S.baseConfig.customThemes || []).some((t) => t.id === id)) {
+      lsSet('hiddenThemes', [...new Set([...lsGet('hiddenThemes', []), id])]);
+    }
   },
   async pin(themeId, item) {
     if (MODE === 'server') return api(`/api/themes/${encodeURIComponent(themeId)}/pin`, { method: 'POST', body: { item } });
-    const list = lsGet('themes', []);
+    const list = localThemesWith(themeId);
     const th = list.find((t) => t.id === themeId);
     if (!th) throw new Error('Tema non trovato.');
     th.pinned = th.pinned || [];
@@ -138,7 +158,7 @@ const store = {
   },
   async unpin(themeId, id) {
     if (MODE === 'server') return api(`/api/themes/${encodeURIComponent(themeId)}/unpin`, { method: 'POST', body: { id } });
-    const list = lsGet('themes', []);
+    const list = localThemesWith(themeId);
     const th = list.find((t) => t.id === themeId);
     if (th) th.pinned = (th.pinned || []).filter((p) => p.id !== id);
     lsSet('themes', list);
@@ -367,7 +387,7 @@ function renderTheme(id) {
     if (t.keywords?.length) parts.push('parole chiave: ' + t.keywords.join(', '));
     if (t.sources?.length) parts.push('solo da: ' + t.sources.map(sourceName).join(', '));
     if (t.scope && t.scope !== 'tutte') parts.push('ambito ' + SCOPE[t.scope].toLowerCase());
-    h += `<div class="section-head"><p>Il tuo tema raccoglie ${esc(parts.join('; ') || 'solo le notizie che salvi a mano')}.</p>
+    h += `<div class="section-head"><p>${t.shared ? 'Tema proposto dal sito: raccoglie' : 'Il tuo tema raccoglie'} ${esc(parts.join('; ') || 'solo le notizie salvate a mano')}.</p>
       <a class="btn ghost" href="#/temi/${esc(t.id)}/modifica">Modifica il tema</a></div>`;
   }
   return h + renderList(themeItems(id), isCustom(t) ? t.id : null);

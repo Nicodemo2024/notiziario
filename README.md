@@ -19,7 +19,9 @@ Richiede Python 3.9 o successivo, senza altre installazioni.
 
 oppure doppio clic su `Avvia-Notiziario.cmd`. Si apre `http://127.0.0.1:8765/`.
 Qui si possono aggiungere nuovi siti (il feed RSS viene trovato da solo) e creare
-temi personali: tutto viene salvato in `config.json`, che resta solo sul computer.
+temi personali: tutto viene salvato in `config.json`. Se carichi `config.json` nel
+repository, le sue fonti e i suoi temi compaiono anche nella versione web, per tutti i
+visitatori (che possono comunque crearne di propri, salvati nel loro browser).
 
 ## Aggiungere fonti alla versione web
 
