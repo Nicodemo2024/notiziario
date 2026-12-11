@@ -547,6 +547,48 @@ function setStatus() {
     + (S.config.public ? ' Apri un titolo per leggere l’articolo sul sito della testata.' : '');
 }
 
+/* ---------------- sfondo ---------------- */
+const BACKGROUNDS = [["Tinte unite", [["nebbia", "Nebbia"], ["bianco", "Bianco"], ["avorio", "Avorio"], ["sabbia", "Sabbia"], ["salvia", "Salvia"], ["cielo", "Cielo"], ["cipria", "Cipria"], ["lavanda", "Lavanda"], ["grafite", "Grafite"]]], ["Sfumature", [["alba", "Alba"], ["mare", "Mare"], ["tramonto", "Tramonto"], ["bosco", "Bosco"], ["aurora", "Aurora"], ["deserto", "Deserto"]]], ["Fantasie", [["puntini", "Puntini"], ["pois", "Pois"], ["quadretti", "Quadretti"], ["righe", "Righe"], ["rombi", "Rombi"]]]];
+function bgPref() { return { bg: 'nebbia', globe: true, ...lsGet('sfondo', {}) }; }
+function applyBackground() {
+  const { bg, globe } = bgPref();
+  const root = document.documentElement;
+  if (bg && bg !== 'nebbia') root.dataset.bg = bg; else delete root.dataset.bg;
+  root.classList.toggle('no-globe', !globe);
+  const color = getComputedStyle(root).getPropertyValue('--bg').trim();
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', color));
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyBackground);
+applyBackground();
+
+function renderBackground() {
+  const { bg, globe } = bgPref();
+  let h = `<div class="panel"><h2>Sfondo della pagina</h2>
+    <p>Tocca uno sfondo per provarlo subito. Ognuno ha una versione chiara e una scura, che segue l'impostazione del telefono o del PC. La scelta vale solo su questo browser.</p>`;
+  for (const [group, opts] of BACKGROUNDS) {
+    h += `<h3 class="bg-group">${esc(group)}</h3><div class="bg-grid">`;
+    for (const [id, name] of opts) {
+      h += `<button type="button" class="bg-opt" data-bg-pick="${esc(id)}" aria-pressed="${id === bg}">
+        <span class="bg-sw" data-bg="${esc(id)}" aria-hidden="true"></span><span>${esc(name)}</span></button>`;
+    }
+    h += '</div>';
+  }
+  h += `<div class="bg-globe"><label class="toggle"><input type="checkbox" data-globe ${globe ? 'checked' : ''}> Mostra il globo in alto a destra</label></div></div>`;
+  return h;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-bg-pick]');
+  if (!b) return;
+  lsSet('sfondo', { ...bgPref(), bg: b.dataset.bgPick });
+  applyBackground();
+  document.querySelectorAll('[data-bg-pick]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+});
+document.addEventListener('change', (e) => {
+  if (!e.target.matches('[data-globe]')) return;
+  lsSet('sfondo', { ...bgPref(), globe: e.target.checked });
+  applyBackground();
+});
+
 function setHeadline(p) {
   const h = $('#headline');
   h.style.removeProperty('--hc');
@@ -560,6 +602,7 @@ function setHeadline(p) {
     title = t ? t.name : 'Tema';
     if (t) h.style.setProperty('--hc', t.color);
   } else if (p[0] === 'fonti') title = 'Fonti di notizie';
+  else if (p[0] === 'sfondo') title = 'Sfondo';
   else if (p[0] === 'temi' && p[1] === 'nuovo') title = 'Nuovo tema';
   else if (p[0] === 'temi') title = 'Modifica il tema';
   else title = 'Notiziario';
@@ -583,6 +626,7 @@ function renderNav() {
   h += `<a class="add" href="#/temi/nuovo" ${cur === 'temi/nuovo' ? 'aria-current="page"' : ''}><span class="swatch"></span><span>Crea un tema</span></a>`;
   h += '<div class="nav-group">Impostazioni</div>';
   h += link('fonti', 'Fonti di notizie', { count: S.config ? S.config.sources.filter((s) => s.enabled !== false).length : '' });
+  h += link('sfondo', 'Sfondo');
   nav.innerHTML = h;
   renderQuick(cur);
 }
@@ -677,6 +721,7 @@ function renderMain() {
   else if (p[0] === 'tutte') h = renderList(S.news.items, null);
   else if (p[0] === 'tema') h = renderTheme(p[1]);
   else if (p[0] === 'fonti') h = renderSources();
+  else if (p[0] === 'sfondo') h = renderBackground();
   else if (p[0] === 'temi' && p[1] === 'nuovo') h = renderEditor(null);
   else if (p[0] === 'temi' && p[2] === 'modifica') h = renderEditor(p[1]);
   else h = '<p class="empty">Pagina non trovata. <a href="#/">Torna alla prima pagina</a>.</p>';
