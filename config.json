@@ -1,0 +1,210 @@
+{
+  "sources": [
+    {
+      "id": "rainews",
+      "name": "RaiNews",
+      "color": "#1F4FA3",
+      "builtin": true,
+      "core": true,
+      "enabled": true,
+      "scope": "auto",
+      "feeds": [
+        {
+          "url": "https://www.rainews.it/rss/tutti"
+        },
+        {
+          "url": "https://www.rainews.it/rss/politica",
+          "theme": "politica"
+        },
+        {
+          "url": "https://www.rainews.it/rss/esteri",
+          "scope": "internazionale"
+        },
+        {
+          "url": "https://www.rainews.it/rss/cronaca",
+          "theme": "cronaca"
+        },
+        {
+          "url": "https://www.rainews.it/rss/ambiente",
+          "theme": "natura"
+        },
+        {
+          "url": "https://www.rainews.it/rss/salute",
+          "theme": "salute"
+        },
+        {
+          "url": "https://www.rainews.it/rss/spettacolo",
+          "theme": "cultura"
+        },
+        {
+          "url": "https://www.rainews.it/rss/sport",
+          "theme": "sport"
+        }
+      ]
+    },
+    {
+      "id": "google",
+      "name": "Google News",
+      "color": "#2E7D4F",
+      "builtin": true,
+      "core": true,
+      "enabled": true,
+      "scope": "auto",
+      "feeds": [
+        {
+          "url": "https://news.google.com/rss?hl=it&gl=IT&ceid=IT:it"
+        },
+        {
+          "url": "https://news.google.com/rss/headlines/section/topic/NATION?hl=it&gl=IT&ceid=IT:it",
+          "scope": "nazionale"
+        },
+        {
+          "url": "https://news.google.com/rss/headlines/section/topic/WORLD?hl=it&gl=IT&ceid=IT:it",
+          "scope": "internazionale"
+        },
+        {
+          "url": "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=it&gl=IT&ceid=IT:it",
+          "theme": "economia"
+        },
+        {
+          "url": "https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=it&gl=IT&ceid=IT:it",
+          "theme": "tecnologia"
+        },
+        {
+          "url": "https://news.google.com/rss/headlines/section/topic/SCIENCE?hl=it&gl=IT&ceid=IT:it",
+          "theme": "scienza",
+          "strict": true
+        },
+        {
+          "url": "https://news.google.com/rss/headlines/section/topic/HEALTH?hl=it&gl=IT&ceid=IT:it",
+          "theme": "salute"
+        },
+        {
+          "url": "https://news.google.com/rss/headlines/section/topic/SPORTS?hl=it&gl=IT&ceid=IT:it",
+          "theme": "sport"
+        },
+        {
+          "url": "https://news.google.com/rss/headlines/section/topic/ENTERTAINMENT?hl=it&gl=IT&ceid=IT:it",
+          "theme": "cultura"
+        },
+        {
+          "url": "https://news.google.com/rss/search?q=%22fisica%22%20OR%20quantistica%20OR%20CERN%20OR%20astrofisica%20OR%20%22fisici%22%20when%3A2d&hl=it&gl=IT&ceid=IT:it",
+          "theme": "fisica",
+          "strict": true
+        },
+        {
+          "url": "https://news.google.com/rss/search?q=biodiversit%C3%A0%20OR%20clima%20OR%20natura%20OR%20animali%20OR%20ambiente%20when%3A2d&hl=it&gl=IT&ceid=IT:it",
+          "theme": "natura",
+          "strict": true
+        }
+      ]
+    },
+    {
+      "id": "samsung",
+      "name": "Samsung Newsroom",
+      "color": "#1428A0",
+      "builtin": true,
+      "core": false,
+      "enabled": true,
+      "scope": "auto",
+      "feeds": [
+        {
+          "url": "https://news.samsung.com/it/feed",
+          "theme": "tecnologia",
+          "scope": "nazionale"
+        },
+        {
+          "url": "https://news.samsung.com/global/feed",
+          "theme": "tecnologia",
+          "scope": "internazionale"
+        }
+      ]
+    }
+  ],
+  "customThemes": [
+    {
+      "id": "t-spazio-bc01",
+      "name": "SPAZIO e ricerca",
+      "color": "#1D4ED8",
+      "themes": [],
+      "keywords": [
+        "NASA",
+        "Agenzia spaziale italiana",
+        "agenzia spaziale europea",
+        "agenzia spaziale cinese",
+        "ricerca nello spazio",
+        "pianeti",
+        "sole",
+        "sistema solare",
+        "viaggi spaziali",
+        "astri stellari",
+        "galassie"
+      ],
+      "sources": [],
+      "scope": "tutte",
+      "pinned": [
+        {
+          "id": "6e68f47b0a58",
+          "title": "La sonda spaziale NASA Voyager 1 ha ricominciato a inviare dati, ripristinato il computer FDS",
+          "link": "https://news.google.com/rss/articles/CBMi6AFBVV95cUxNTU5FWE8xajZTeUxRTlBZX2YtTEZSUEdScUlTX0QtMTZacjQ0TkhRLVAyZkVQRXhxZThGSFVpN3Vra2VacGk3SnJSdk5KOGx6QWxKRlVZWElEV2JKSDctVzd3dkl0VEhQcjhvRGpLOGdsalBRVDV0azF3QzB5SFVwbXM0cXI3NmlFeXlGZlE1b1hyRThjWE55bmhMQWZURHAtSzZHTHNvb3diYll5T3ppcUI0LTJhRkhvV21UMDVxM3VxVUhBWE44cVVNTFhUT0hVUHMyY0czUXVoVzh5WTY4Z2ZTcmE5Vkhi?oc=5",
+          "summary": "",
+          "image": null,
+          "ts": 1797004112,
+          "date": "2026-12-11T15:48:32+00:00",
+          "source": "google",
+          "sourceName": "Google News",
+          "outlet": "Hardware Upgrade",
+          "themes": [
+            "scienza",
+            "tecnologia"
+          ],
+          "scope": "internazionale"
+        },
+        {
+          "id": "037f95a04e9e",
+          "title": "La NASA farà costruire in Italia le prime basi per la superficie lunare",
+          "link": "https://news.google.com/rss/articles/CBMifkFVX3lxTE04ZzczdVZmdEtobXZDcmJDVnR3Z3o5dVBsdDdVR1NFR0pFNlVkVzMwcWlGc2JEYmFkLVdjX085WUh4SEV2eXJBNWstRzlkeWcwWmk4bUIxSU1ab25Bc3F4cFY1YmFHUTBfTkFXc1Z6b0doVEM0cFJaYVRzZFpYdw?oc=5",
+          "summary": "",
+          "image": null,
+          "ts": 1796832574,
+          "date": "2026-12-09T16:09:34+00:00",
+          "source": "google",
+          "sourceName": "Google News",
+          "outlet": "Il Post",
+          "themes": [
+            "scienza"
+          ],
+          "scope": "nazionale"
+        }
+      ]
+    },
+    {
+      "id": "t-matematica-3c65",
+      "name": "Matematica",
+      "color": "#15803D",
+      "themes": [],
+      "keywords": [
+        "matematica",
+        "algoritmi"
+      ],
+      "sources": [],
+      "scope": "tutte",
+      "pinned": []
+    },
+    {
+      "id": "t-informatica-542f",
+      "name": "Informatica",
+      "color": "#A16207",
+      "themes": [],
+      "keywords": [
+        "informatica",
+        "AI",
+        "Quantum Computing",
+        "Calcolo numerico"
+      ],
+      "sources": [],
+      "scope": "tutte",
+      "pinned": []
+    }
+  ]
+}
