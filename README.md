@@ -42,4 +42,8 @@ sport, cronaca) sono facoltativi:
 
 Al push successivo (o entro 30 minuti) il sito si aggiorna con le nuove fonti.
 
-Le notizie appartengono alle rispettive testate; il sito riporta solo titoli e link.
+Le notizie appartengono alle rispettive testate: il sito pubblico mostra titoli, riassunti e foto come li forniscono i loro feed, con il link all'articolo originale.
+
+## Notizie in inglese
+
+I titoli e i riassunti delle fonti in inglese (AP, Reuters, BBC, PBS, Bloomberg, CBS, Guardian, CNN, NBC, Fox News e Samsung globale) vengono tradotti in italiano con Google Traduttore. Aprendo un titolo, l'articolo si apre già tradotto; accanto c'è il link "Originale in inglese". Le traduzioni sono salvate in `traduzioni.json`, che non va pubblicato. Per aggiungere una fonte in un'altra lingua, metti `"lang": "en"` (o il codice della lingua) nella fonte dentro `config.json` o `fonti.json`. Per disattivare la traduzione: variabile d'ambiente `NEWS_TRANSLATE=0`.

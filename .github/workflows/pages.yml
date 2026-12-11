@@ -24,8 +24,14 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - name: Raccogli le notizie e genera il sito
-        run: python server.py --build-static _site --public
+      - name: Recupera le traduzioni già fatte
+        uses: actions/cache@v4
+        with:
+          path: traduzioni.json
+          key: traduzioni-${{ github.run_id }}
+          restore-keys: traduzioni-
+      - name: Raccogli le notizie, traduci quelle in inglese e genera il sito
+        run: python server.py --build-static _site
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site

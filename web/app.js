@@ -196,7 +196,7 @@ function customItems(ct) {
     if (noRule) return srcs.size > 0;
     if (it.themes.some((t) => ths.has(t))) return true;
     if (kws.length) {
-      const txt = normTxt(it.title + ' ' + (it.summary || ''));
+      const txt = normTxt(it.title + ' ' + (it.summary || '') + ' ' + (it.titleOriginal || ''));
       return kws.some((r) => r.test(txt));
     }
     return false;
@@ -218,7 +218,7 @@ const scoped = (items) => (S.scope === 'entrambe' ? items : items.filter((i) => 
 function searched(items) {
   if (!S.q) return items;
   const q = normTxt(S.q);
-  return items.filter((i) => normTxt(`${i.title} ${i.summary || ''} ${i.outlet || ''}`).includes(q));
+  return items.filter((i) => normTxt(`${i.title} ${i.summary || ''} ${i.outlet || ''} ${i.titleOriginal || ''}`).includes(q));
 }
 const bySource = (items) => (S.src === 'tutte' ? items : items.filter((i) => i.source === S.src));
 
@@ -242,6 +242,15 @@ const tagHTML = (id) => {
   return t ? `<a class="tag" href="#/tema/${esc(id)}" style="--c:${esc(t.color)}">${esc(t.name)}</a>` : '';
 };
 const extLink = (href, text) => `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>`;
+/* Articoli in altre lingue: si aprono già tradotti in italiano (i link di Google News restano diretti) */
+const isForeign = (it) => it.lang && it.lang !== 'it';
+function artURL(it) {
+  if (!isForeign(it) || /news\.google\./.test(it.link)) return it.link;
+  return `https://translate.google.com/translate?sl=${encodeURIComponent(it.lang)}&tl=it&u=${encodeURIComponent(it.link)}`;
+}
+const artLink = (it) => `<a href="${esc(artURL(it))}" target="_blank" rel="noopener noreferrer"${it.titleOriginal ? ` title="${esc(it.titleOriginal)}"` : ''}>${esc(it.title)}</a>`;
+const origLink = (it) => isForeign(it)
+  ? `<a class="orig" href="${esc(it.link)}" target="_blank" rel="noopener noreferrer" lang="${esc(it.lang)}">Originale in inglese</a>` : '';
 
 function clusterHTML(c, isLead) {
   const map = byId();
@@ -260,24 +269,24 @@ function clusterHTML(c, isLead) {
       <button class="linkbtn" type="button" data-toggle="${listId}" aria-expanded="false" aria-controls="${listId}">Mostra gli articoli (${members.length})</button>
     </div>`;
   const list = `<ul class="outlets" id="${listId}" hidden>${members.map((m) =>
-    `<li><b>${esc(m.outlet || m.sourceName)}</b> ${extLink(m.link, m.title)}</li>`).join('')}</ul>`;
+    `<li><b>${esc(m.outlet || m.sourceName)}</b> ${artLink(m)}</li>`).join('')}</ul>`;
   if (isLead) {
     const img = L.image ? `<img src="${esc(L.image)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
     return `<article class="lead" style="--c:${color}">${img}
       <div class="inner">
-        <h3>${extLink(L.link, L.title)}</h3>
+        <h3>${artLink(L)}</h3>
         ${L.summary ? `<p class="sum">${esc(L.summary)}</p>` : ''}
         ${cover}
         <div class="meta" style="margin-top:10px">${c.themes.map(tagHTML).join('')}</div>
         ${list}
       </div></article>`;
   }
-  return `<article class="story" style="--c:${color}"><h3>${extLink(L.link, L.title)}</h3>${cover}${list}</article>`;
+  return `<article class="story" style="--c:${color}"><h3>${artLink(L)}</h3>${cover}${list}</article>`;
 }
 
 function miniHTML(it) {
-  return `<li>${extLink(it.link, it.title)}
-    <span class="meta"><span class="src">${esc(it.outlet || it.sourceName)}</span><span>${ago(it.ts)}</span></span></li>`;
+  return `<li>${artLink(it)}
+    <span class="meta"><span class="src">${esc(it.outlet || it.sourceName)}</span><span>${ago(it.ts)}</span>${origLink(it)}</span></li>`;
 }
 
 function cardHTML(it, customId) {
@@ -293,18 +302,19 @@ function cardHTML(it, customId) {
       ${customs.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select></label>`;
   }
   const img = it.image
-    ? `<a class="thumb" href="${esc(it.link)}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="${esc(it.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('.card').classList.remove('has-img');this.parentNode.remove()"></a>`
+    ? `<a class="thumb" href="${esc(artURL(it))}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="${esc(it.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('.card').classList.remove('has-img');this.parentNode.remove()"></a>`
     : '';
   const via = it.outlet && it.outlet !== it.sourceName ? `<span>via ${esc(it.sourceName)}</span>` : '';
   return `<article class="card${it.image ? ' has-img' : ''}" style="--c:${color}">
     ${img}
     <div>
-      <h3>${extLink(it.link, it.title)}</h3>
+      <h3>${artLink(it)}</h3>
       ${it.summary ? `<p class="sum">${esc(it.summary)}</p>` : ''}
       <div class="meta">
         <span class="src">${esc(it.outlet || it.sourceName)}</span>${via}
         <span>${ago(it.ts)}</span><span>${SCOPE[it.scope] || ''}</span>
         ${(it.themes || []).map(tagHTML).join('')}
+        ${origLink(it)}
         ${it.pinned ? '<span>Salvata da te</span>' : ''}
       </div>
     </div>
@@ -590,13 +600,31 @@ function renderQuick(cur) {
 }
 
 /* Menu a scomparsa su schermi stretti */
+/* Menu: su telefono apre il pannello laterale, su PC chiude e riapre la colonna dei temi */
+const NARROW = matchMedia('(max-width: 859px)');
+function syncMenuBtn() {
+  const b = document.body.classList;
+  $('#menuBtn').setAttribute('aria-expanded', String(NARROW.matches ? b.contains('menu-open') : !b.contains('side-closed')));
+}
 function setMenu(open) {
   document.body.classList.toggle('menu-open', open);
-  $('#menuBtn').setAttribute('aria-expanded', String(open));
   $('#scrim').hidden = !open;
+  syncMenuBtn();
   if (open) $('#nav a[aria-current="page"], #nav a')?.focus();
 }
-$('#menuBtn').addEventListener('click', () => setMenu(!document.body.classList.contains('menu-open')));
+function setSide(open) {
+  document.body.classList.toggle('side-closed', !open);
+  lsSet('sideClosed', !open);
+  syncMenuBtn();
+}
+document.body.classList.toggle('side-closed', !!lsGet('sideClosed', false));
+syncMenuBtn();
+NARROW.addEventListener('change', () => setMenu(false));
+$('#menuBtn').addEventListener('click', () => {
+  const b = document.body.classList;
+  if (NARROW.matches) setMenu(!b.contains('menu-open'));
+  else setSide(b.contains('side-closed'));
+});
 $('#scrim').addEventListener('click', () => setMenu(false));
 $('#nav').addEventListener('click', (e) => { if (e.target.closest('a')) setMenu(false); });
 document.addEventListener('keydown', (e) => {
@@ -624,7 +652,7 @@ function renderTicker() {
   const one = (tab) => picks.map(({ it, c }) => {
     const color = themeColor((c ? c.themes : it.themes)[0]);
     const note = c ? `${c.coverage} testate, ${SCOPE[c.scope].toLowerCase()}` : `${it.outlet || it.sourceName}, ${ago(it.ts)}`;
-    return `<a class="ticker-item" href="${esc(it.link)}" target="_blank" rel="noopener noreferrer" style="--c:${color}" ${tab}>${esc(it.title)} <small>${esc(note)}</small></a>`;
+    return `<a class="ticker-item" href="${esc(artURL(it))}" target="_blank" rel="noopener noreferrer" style="--c:${color}" ${tab}>${esc(it.title)} <small>${esc(note)}</small></a>`;
   }).join('');
   track.innerHTML = one('') + `<span class="dup" aria-hidden="true">${one('tabindex="-1"')}</span>`;
   track.style.animation = '';

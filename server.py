@@ -23,7 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import quote, urljoin, urlparse
+from urllib.parse import quote, urlencode, urljoin, urlparse
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -98,7 +98,7 @@ DEFAULT_SOURCES = [
             {"url": "https://news.samsung.com/it/feed", "theme": "tecnologia",
              "scope": "nazionale"},
             {"url": "https://news.samsung.com/global/feed", "theme": "tecnologia",
-             "scope": "internazionale"},
+             "scope": "internazionale", "lang": "en"},
         ],
     },
 ]
@@ -702,6 +702,111 @@ CACHE = {"t": 0, "data": None}
 BUILD_LOCK = threading.Lock()
 
 
+# --------------------------------------------------------------------------
+# Traduzione in italiano delle notizie in altre lingue
+# --------------------------------------------------------------------------
+TRANSLATE = os.environ.get("NEWS_TRANSLATE", "1") != "0"
+TR_CACHE_PATH = os.path.join(BASE, "traduzioni.json")   # cache, non pubblicata
+TR_LOCK = threading.Lock()
+TR_CACHE = None
+TR_URL = "https://translate.googleapis.com/translate_a/single?client=gtx&sl={sl}&tl=it&dt=t"
+
+
+def tr_cache():
+    global TR_CACHE
+    if TR_CACHE is None:
+        try:
+            with open(TR_CACHE_PATH, encoding="utf-8") as f:
+                TR_CACHE = json.load(f)
+        except (OSError, ValueError):
+            TR_CACHE = {}
+    return TR_CACHE
+
+
+def tr_save():
+    cache = tr_cache()
+    if len(cache) > 30000:   # tiene solo le traduzioni più recenti
+        for k in list(cache)[: len(cache) - 30000]:
+            del cache[k]
+    tmp = TR_CACHE_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(cache, f, ensure_ascii=False)
+    os.replace(tmp, TR_CACHE_PATH)
+
+
+def tr_request(texts, sl):
+    """Traduce una lista di testi con una sola richiesta (una riga per testo)."""
+    body = urlencode({"q": "\n".join(t.replace("\n", " ") for t in texts)}).encode("utf-8")
+    req = Request(TR_URL.format(sl=sl), data=body, headers={
+        "User-Agent": UA, "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"})
+    with host_slot(TR_URL):
+        with urlopen(req, timeout=25) as r:
+            res = json.loads(r.read().decode("utf-8"))
+    out = "".join(seg[0] for seg in (res[0] or []) if seg and seg[0]).split("\n")
+    if len(out) != len(texts):
+        raise ValueError("righe tradotte non corrispondenti")
+    return [o.strip() for o in out]
+
+
+def tr_batch(batch, sl):
+    cache = tr_cache()
+    try:
+        for src_t, dst in zip(batch, tr_request(batch, sl)):
+            if dst:
+                cache[f"{sl}|{src_t}"] = dst
+    except ValueError:            # righe non allineate: uno alla volta
+        for t in batch:
+            try:
+                cache[f"{sl}|{t}"] = tr_request([t], sl)[0]
+            except Exception:     # noqa: BLE001
+                pass
+    except Exception:             # noqa: BLE001 - servizio non raggiungibile: resta il testo originale
+        pass
+
+
+def translate_items(items):
+    """Aggiunge title/summary in italiano; conserva gli originali in titleOriginal/summaryOriginal."""
+    foreign = [i for i in items if i.get("lang", "it") != "it"]
+    if not foreign or not TRANSLATE:
+        return
+    cache = tr_cache()
+    by_lang = {}
+    for it in foreign:
+        for t in (it["title"], it["summary"]):
+            if t and f"{it['lang']}|{t}" not in cache:
+                by_lang.setdefault(it["lang"], dict())[t] = None
+    jobs = []
+    for sl, texts in by_lang.items():
+        batch, size = [], 0
+        for t in texts:
+            if batch and (size + len(t) > 3500 or len(batch) >= 50):
+                jobs.append((batch, sl))
+                batch, size = [], 0
+            batch.append(t)
+            size += len(t) + 1
+        if batch:
+            jobs.append((batch, sl))
+    if jobs:
+        with ThreadPoolExecutor(max_workers=2) as ex:
+            list(ex.map(lambda j: tr_batch(*j), jobs))
+        with TR_LOCK:
+            try:
+                tr_save()
+            except OSError:
+                pass
+    for it in foreign:
+        t_it = cache.get(f"{it['lang']}|{it['title']}")
+        if t_it:
+            it["titleOriginal"] = it["title"]
+            it["title"] = t_it
+            it["translated"] = True
+        if it["summary"]:
+            s_it = cache.get(f"{it['lang']}|{it['summary']}")
+            if s_it:
+                it["summaryOriginal"] = it["summary"]
+                it["summary"] = s_it
+
+
 def build_news():
     cfg = load_config()
     now = time.time()
@@ -764,6 +869,7 @@ def build_news():
                 "_sc": [hint_scope] if hint_scope else [],
                 "_cats": list(e["cats"]),
                 "_srcscope": src.get("scope", "auto"),
+                "lang": feed.get("lang") or src.get("lang") or "it",
             }
             by_key[key] = it
             items.append(it)
@@ -780,6 +886,7 @@ def build_news():
         stats[it["source"]]["items"] += 1
         final.append(it)
     final.sort(key=lambda i: -(i["ts"] or 0))
+    translate_items(final)
 
     core_ids = [s["id"] for s in sources if s.get("core")]
     clusters = build_clusters(final, core_ids, now)

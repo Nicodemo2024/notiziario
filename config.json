@@ -163,7 +163,8 @@
         {
           "url": "https://news.google.com/rss/search?q=site%3Aapnews.com%20when%3A1d&hl=en-US&gl=US&ceid=US:en"
         }
-      ]
+      ],
+      "lang": "en"
     },
     {
       "id": "reuters",
@@ -177,7 +178,8 @@
         {
           "url": "https://news.google.com/rss/search?q=site%3Areuters.com%20when%3A1d&hl=en-US&gl=US&ceid=US:en"
         }
-      ]
+      ],
+      "lang": "en"
     },
     {
       "id": "bbc",
@@ -202,7 +204,8 @@
           "url": "https://feeds.bbci.co.uk/news/technology/rss.xml",
           "theme": "tecnologia"
         }
-      ]
+      ],
+      "lang": "en"
     },
     {
       "id": "pbs",
@@ -220,7 +223,8 @@
           "url": "https://www.pbs.org/newshour/feeds/rss/science",
           "theme": "scienza"
         }
-      ]
+      ],
+      "lang": "en"
     },
     {
       "id": "bloomberg",
@@ -243,7 +247,8 @@
           "url": "https://feeds.bloomberg.com/technology/news.rss",
           "theme": "tecnologia"
         }
-      ]
+      ],
+      "lang": "en"
     },
     {
       "id": "cbs",
@@ -264,7 +269,8 @@
           "url": "https://www.cbsnews.com/latest/rss/science",
           "theme": "scienza"
         }
-      ]
+      ],
+      "lang": "en"
     },
     {
       "id": "guardian",
@@ -289,7 +295,8 @@
           "url": "https://www.theguardian.com/environment/rss",
           "theme": "natura"
         }
-      ]
+      ],
+      "lang": "en"
     },
     {
       "id": "cnn",
@@ -303,7 +310,8 @@
         {
           "url": "https://news.google.com/rss/search?q=site%3Acnn.com%20when%3A1d&hl=en-US&gl=US&ceid=US:en"
         }
-      ]
+      ],
+      "lang": "en"
     },
     {
       "id": "nbc",
@@ -324,7 +332,8 @@
           "url": "https://feeds.nbcnews.com/nbcnews/public/science",
           "theme": "scienza"
         }
-      ]
+      ],
+      "lang": "en"
     },
     {
       "id": "fox",
@@ -345,7 +354,8 @@
           "url": "https://moxie.foxnews.com/google-publisher/science.xml",
           "theme": "scienza"
         }
-      ]
+      ],
+      "lang": "en"
     },
     {
       "id": "mediaset",
