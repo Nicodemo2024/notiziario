@@ -17,6 +17,9 @@
   --r-sm: 6px;
   --side-w: 250px;
   --ticker-h: 46px;
+  --globe: #1D3A6E;          /* reticolo del globo sullo sfondo */
+  --globe-alpha: .24;
+  --glow: rgb(29 78 216 / .10);
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -30,6 +33,9 @@
     --focus: #8DB0FF;
     --ticker-bg: #05080E;
     --ticker-ink: #E8EDF5;
+    --globe: #8DB0FF;
+    --globe-alpha: .22;
+    --glow: rgb(80 120 220 / .16);
     color-scheme: dark;
   }
 }
@@ -39,7 +45,7 @@
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
-  background: var(--bg);
+  background: radial-gradient(70rem 48rem at 88% -6rem, var(--glow), transparent 70%) no-repeat, var(--bg);
   color: var(--ink);
   font-family: var(--display);
   font-size: 16px;
@@ -52,6 +58,19 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .skip { position: absolute; left: -999px; top: 8px; background: var(--panel); padding: 8px 12px; z-index: 50; }
 .skip:focus { left: 8px; }
+
+/* Sfondo: il globo centrato sull'Italia, tra notizie nazionali e internazionali.
+   Scorre via con l'intestazione; il colore segue il tema chiaro/scuro. */
+body::before {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  top: -16rem; right: -12rem; width: min(64rem, 130vw); aspect-ratio: 1;
+  background: var(--globe); opacity: var(--globe-alpha);
+  -webkit-mask: url(globo.svg) center / contain no-repeat; mask: url(globo.svg) center / contain no-repeat;
+}
+@media (max-width: 859px) {
+  body::before { top: -6rem; right: -38vw; width: 120vw; }
+}
+@media print { body::before { display: none; } }
 
 /* ---------- impianto ---------- */
 .shell { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); min-height: calc(100dvh - var(--ticker-h)); }
