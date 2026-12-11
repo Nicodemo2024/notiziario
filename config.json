@@ -119,6 +119,263 @@
           "scope": "internazionale"
         }
       ]
+    },
+    {
+      "id": "ansa",
+      "name": "ANSA",
+      "color": "#0B5394",
+      "builtin": false,
+      "core": false,
+      "enabled": true,
+      "scope": "auto",
+      "feeds": [
+        {
+          "url": "https://www.ansa.it/sito/ansait_rss.xml"
+        },
+        {
+          "url": "https://www.ansa.it/sito/notizie/mondo/mondo_rss.xml",
+          "scope": "internazionale"
+        },
+        {
+          "url": "https://www.ansa.it/sito/notizie/politica/politica_rss.xml",
+          "theme": "politica",
+          "scope": "nazionale"
+        },
+        {
+          "url": "https://www.ansa.it/canale_scienza_tecnica/notizie/scienzaetecnica_rss.xml",
+          "theme": "scienza"
+        },
+        {
+          "url": "https://www.ansa.it/sito/notizie/economia/economia_rss.xml",
+          "theme": "economia"
+        }
+      ]
+    },
+    {
+      "id": "ap",
+      "name": "Associated Press",
+      "color": "#B91C1C",
+      "builtin": false,
+      "core": false,
+      "enabled": true,
+      "scope": "internazionale",
+      "feeds": [
+        {
+          "url": "https://news.google.com/rss/search?q=site%3Aapnews.com%20when%3A1d&hl=en-US&gl=US&ceid=US:en"
+        }
+      ]
+    },
+    {
+      "id": "reuters",
+      "name": "Reuters",
+      "color": "#EA580C",
+      "builtin": false,
+      "core": false,
+      "enabled": true,
+      "scope": "internazionale",
+      "feeds": [
+        {
+          "url": "https://news.google.com/rss/search?q=site%3Areuters.com%20when%3A1d&hl=en-US&gl=US&ceid=US:en"
+        }
+      ]
+    },
+    {
+      "id": "bbc",
+      "name": "BBC News",
+      "color": "#7F1D1D",
+      "builtin": false,
+      "core": false,
+      "enabled": true,
+      "scope": "internazionale",
+      "feeds": [
+        {
+          "url": "https://feeds.bbci.co.uk/news/rss.xml"
+        },
+        {
+          "url": "https://feeds.bbci.co.uk/news/world/rss.xml"
+        },
+        {
+          "url": "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml",
+          "theme": "scienza"
+        },
+        {
+          "url": "https://feeds.bbci.co.uk/news/technology/rss.xml",
+          "theme": "tecnologia"
+        }
+      ]
+    },
+    {
+      "id": "pbs",
+      "name": "PBS NewsHour",
+      "color": "#1E3A8A",
+      "builtin": false,
+      "core": false,
+      "enabled": true,
+      "scope": "internazionale",
+      "feeds": [
+        {
+          "url": "https://www.pbs.org/newshour/feeds/rss/headlines"
+        },
+        {
+          "url": "https://www.pbs.org/newshour/feeds/rss/science",
+          "theme": "scienza"
+        }
+      ]
+    },
+    {
+      "id": "bloomberg",
+      "name": "Bloomberg",
+      "color": "#5B21B6",
+      "builtin": false,
+      "core": false,
+      "enabled": true,
+      "scope": "internazionale",
+      "feeds": [
+        {
+          "url": "https://feeds.bloomberg.com/markets/news.rss",
+          "theme": "economia"
+        },
+        {
+          "url": "https://feeds.bloomberg.com/politics/news.rss",
+          "theme": "politica"
+        },
+        {
+          "url": "https://feeds.bloomberg.com/technology/news.rss",
+          "theme": "tecnologia"
+        }
+      ]
+    },
+    {
+      "id": "cbs",
+      "name": "CBS News",
+      "color": "#0F172A",
+      "builtin": false,
+      "core": false,
+      "enabled": true,
+      "scope": "internazionale",
+      "feeds": [
+        {
+          "url": "https://www.cbsnews.com/latest/rss/main"
+        },
+        {
+          "url": "https://www.cbsnews.com/latest/rss/world"
+        },
+        {
+          "url": "https://www.cbsnews.com/latest/rss/science",
+          "theme": "scienza"
+        }
+      ]
+    },
+    {
+      "id": "guardian",
+      "name": "The Guardian",
+      "color": "#052962",
+      "builtin": false,
+      "core": false,
+      "enabled": true,
+      "scope": "internazionale",
+      "feeds": [
+        {
+          "url": "https://www.theguardian.com/international/rss"
+        },
+        {
+          "url": "https://www.theguardian.com/world/rss"
+        },
+        {
+          "url": "https://www.theguardian.com/science/rss",
+          "theme": "scienza"
+        },
+        {
+          "url": "https://www.theguardian.com/environment/rss",
+          "theme": "natura"
+        }
+      ]
+    },
+    {
+      "id": "cnn",
+      "name": "CNN",
+      "color": "#CC0000",
+      "builtin": false,
+      "core": false,
+      "enabled": true,
+      "scope": "internazionale",
+      "feeds": [
+        {
+          "url": "https://news.google.com/rss/search?q=site%3Acnn.com%20when%3A1d&hl=en-US&gl=US&ceid=US:en"
+        }
+      ]
+    },
+    {
+      "id": "nbc",
+      "name": "NBC News",
+      "color": "#0369A1",
+      "builtin": false,
+      "core": false,
+      "enabled": true,
+      "scope": "internazionale",
+      "feeds": [
+        {
+          "url": "https://feeds.nbcnews.com/nbcnews/public/news"
+        },
+        {
+          "url": "https://feeds.nbcnews.com/nbcnews/public/world"
+        },
+        {
+          "url": "https://feeds.nbcnews.com/nbcnews/public/science",
+          "theme": "scienza"
+        }
+      ]
+    },
+    {
+      "id": "fox",
+      "name": "Fox News",
+      "color": "#003366",
+      "builtin": false,
+      "core": false,
+      "enabled": true,
+      "scope": "internazionale",
+      "feeds": [
+        {
+          "url": "https://moxie.foxnews.com/google-publisher/latest.xml"
+        },
+        {
+          "url": "https://moxie.foxnews.com/google-publisher/world.xml"
+        },
+        {
+          "url": "https://moxie.foxnews.com/google-publisher/science.xml",
+          "theme": "scienza"
+        }
+      ]
+    },
+    {
+      "id": "mediaset",
+      "name": "Mediaset TgCom24",
+      "color": "#1D4ED8",
+      "builtin": false,
+      "core": false,
+      "enabled": true,
+      "scope": "auto",
+      "feeds": [
+        {
+          "url": "https://www.tgcom24.mediaset.it/rss/homepage.xml"
+        },
+        {
+          "url": "https://www.tgcom24.mediaset.it/rss/mondo.xml",
+          "scope": "internazionale"
+        },
+        {
+          "url": "https://www.tgcom24.mediaset.it/rss/politica.xml",
+          "theme": "politica"
+        },
+        {
+          "url": "https://www.tgcom24.mediaset.it/rss/cronaca.xml",
+          "theme": "cronaca"
+        },
+        {
+          "url": "https://www.tgcom24.mediaset.it/rss/economia.xml",
+          "theme": "economia"
+        }
+      ]
     }
   ],
   "customThemes": [

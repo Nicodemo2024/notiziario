@@ -1,6 +1,8 @@
 # Notiziario
 
-Aggregatore di notizie da RaiNews, Google News e Samsung Newsroom, con temi
+Aggregatore di notizie da RaiNews, Google News, Samsung Newsroom, ANSA, Mediaset TgCom24,
+Associated Press, Reuters, BBC News, PBS NewsHour, Bloomberg, CBS News, The Guardian,
+CNN, NBC News e Fox News, con temi
 (politica, scienza, fisica, natura, tecnologia…), filtro nazionale/internazionale,
 storie in comune tra RaiNews e Google News e temi personali.
 
@@ -22,6 +24,9 @@ Qui si possono aggiungere nuovi siti (il feed RSS viene trovato da solo) e crear
 temi personali: tutto viene salvato in `config.json`. Se carichi `config.json` nel
 repository, le sue fonti e i suoi temi compaiono anche nella versione web, per tutti i
 visitatori (che possono comunque crearne di propri, salvati nel loro browser).
+
+AP, Reuters e CNN non offrono più feed RSS pubblici funzionanti: i loro articoli
+arrivano da Google News, limitati ai rispettivi siti.
 
 ## Aggiungere fonti alla versione web
 

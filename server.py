@@ -181,6 +181,53 @@ THEMES = [
     {"id": "altro", "name": "Generale", "color": "#475569", "kw": []},
 ]
 
+# Parole chiave inglesi, per le testate straniere (BBC, Guardian, CNN, Reuters…)
+EN_KW = {
+    "politica": ["government", "parliament", "senate", "congress", "election", "elected", "voters",
+                 "president", "white house", "prime minister", "minister", "democrat", "republican",
+                 "campaign", "lawmaker", "legislation", "supreme court", "diplomat", "sanction",
+                 "ceasefire", "peace talks", "kremlin", "nato", "trump", "biden", "starmer",
+                 "war!", "military", "troops", "missile", "airstrike", "air strike", "israel",
+                 "gaza", "hamas", "hezbollah", "houthi", "ukrain", "russia", "settlers",
+                 "guerra", "guerre!", "militar", "missil", "esercito", "bombardament",
+                 "attacco russo", "attacchi russi", "cessate il fuoco", "tregua", "ostaggi",
+                 "israel", "ucrain", "houthi"],
+    "scienza": ["scien", "researcher", "study finds", "new study", "spacecraft", "astronom",
+                "astronaut", "nasa!", "space station", "telescope", "galax", "planet!", "planets!",
+                "biolog", "genetic", "dna!", "fossil", "archaeolog", "evolution", "neuroscien",
+                "brain!", "moon!", "mars!", "asteroid", "experiment"],
+    "fisica": ["physics!", "physicist", "quantum physics", "quantum mechanics", "particle",
+               "black hole", "dark matter", "dark energy", "nuclear fusion", "fusion energy",
+               "gravitational", "neutrino", "relativity", "cern!", "collider", "superconduct"],
+    "natura": ["climate", "wildlife", "species", "environment", "forest", "ocean", "earthquake",
+               "flood", "wildfire", "hurricane", "storm", "tornado", "drought", "heatwave",
+               "pollution", "emissions", "biodiversity", "animal", "glacier", "volcano",
+               "extinct", "conservation", "renewable", "weather"],
+    "tecnologia": ["technolog", "tech!", "artificial intelligence", "^AI", "chatbot", "software",
+                   "smartphone", "cyber", "hacker", "chipmaker", "semiconductor", "startup",
+                   "silicon valley", "robot", "data center", "social media", "algorithm"],
+    "economia": ["econom", "market", "stocks", "shares", "inflation", "interest rate",
+                 "federal reserve", "^Fed", "central bank", "tariff", "trade war", "wall street",
+                 "earnings", "investor", "recession", "gdp!", "jobs report", "unemployment",
+                 "oil price", "bank", "bonds", "currency", "bitcoin", "crypto", "billion"],
+    "salute": ["health", "medical", "hospital", "disease", "vaccine", "virus", "cancer",
+               "patient", "doctor", "outbreak", "flu!", "covid", "mental health", "obesity",
+               "^FDA", "^WHO", "world health organization"],
+    "cultura": ["movie", "film", "music", "festival", "book!", "books!", "novel", "theatre",
+                "theater", "celebrity", "actor", "actress", "singer", "album", "oscar", "grammy",
+                "television", "tv series", "museum", "exhibition", "artist", "hollywood",
+                "box office", "netflix"],
+    "sport": ["football", "soccer", "nba!", "nfl!", "mlb!", "nhl!", "tennis", "olympic",
+              "world cup", "premier league", "champions league", "championship", "coach",
+              "quarterback", "grand prix", "golf", "cricket", "rugby", "boxing", "athlete",
+              "tournament", "playoff"],
+    "cronaca": ["police", "shooting", "shot dead", "murder", "arrested", "killed", "stabbing",
+                "court", "on trial", "sentenced", "convicted", "charged", "crime", "suspect",
+                "prosecutor", "investigation", "fire!", "crash"],
+}
+for _t in THEMES:
+    _t["kw"] = _t["kw"] + EN_KW.get(_t["id"], [])
+
 SCOPE_KW = {
     "internazionale": [
         "esteri", "mondo!", "mondial", "internazional", "^USA", "^Usa", "stati uniti",
