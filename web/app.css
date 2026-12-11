@@ -88,7 +88,7 @@ html.no-globe body::before { display: none; }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { -webkit-text-size-adjust: 100%; overflow-x: hidden; overflow-x: clip; }  /* il globo esce dal bordo: niente scorrimento laterale */
+html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
   background-color: var(--bg);
@@ -113,12 +113,19 @@ button, input, select, textarea { font: inherit; color: inherit; }
    Scorre via con l'intestazione; il colore segue il tema chiaro/scuro. */
 body::before {
   content: ""; position: absolute; z-index: -1; pointer-events: none;
-  top: -16rem; right: -12rem; width: min(64rem, 130vw); aspect-ratio: 1;
+  /* il riquadro resta dentro lo schermo (niente scorrimento laterale);
+     il globo, più grande, viene tagliato a destra e in alto */
+  top: 0; right: 0; width: 52rem; height: 48rem;
   background: var(--globe); opacity: var(--globe-alpha);
-  -webkit-mask: url(globo.svg) center / contain no-repeat; mask: url(globo.svg) center / contain no-repeat;
+  -webkit-mask: url(globo.svg) 0 -16rem / 64rem 64rem no-repeat;
+  mask: url(globo.svg) 0 -16rem / 64rem 64rem no-repeat;
 }
 @media (max-width: 859px) {
-  body::before { top: -6rem; right: -38vw; width: 120vw; }
+  body::before {
+    width: 82vw; height: calc(120vw - 6rem);
+    -webkit-mask-position: 0 -6rem; mask-position: 0 -6rem;
+    -webkit-mask-size: 120vw 120vw; mask-size: 120vw 120vw;
+  }
 }
 @media print { body::before { display: none; } }
 
