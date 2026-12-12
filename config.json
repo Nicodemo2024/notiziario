@@ -412,6 +412,56 @@
       ]
     },
     {
+      "id": "la7",
+      "name": "TgLa7",
+      "color": "#0B6E4F",
+      "builtin": false,
+      "core": false,
+      "enabled": true,
+      "scope": "auto",
+      "feeds": [
+        {
+          "url": "https://news.google.com/rss/search?q=site%3Atg.la7.it%20when%3A2d&hl=it&gl=IT&ceid=IT:it",
+          "outlet": "TgLa7"
+        },
+        {
+          "url": "https://news.google.com/rss/search?q=site%3Atg.la7.it/esteri%20when%3A3d&hl=it&gl=IT&ceid=IT:it",
+          "outlet": "TgLa7",
+          "scope": "internazionale"
+        },
+        {
+          "url": "https://news.google.com/rss/search?q=site%3Atg.la7.it/politica%20when%3A3d&hl=it&gl=IT&ceid=IT:it",
+          "outlet": "TgLa7",
+          "theme": "politica"
+        },
+        {
+          "url": "https://news.google.com/rss/search?q=site%3Atg.la7.it/cronaca%20when%3A3d&hl=it&gl=IT&ceid=IT:it",
+          "outlet": "TgLa7",
+          "theme": "cronaca"
+        },
+        {
+          "url": "https://news.google.com/rss/search?q=site%3Atg.la7.it/economia%20when%3A3d&hl=it&gl=IT&ceid=IT:it",
+          "outlet": "TgLa7",
+          "theme": "economia"
+        },
+        {
+          "url": "https://news.google.com/rss/search?q=site%3Atg.la7.it/scienza-e-tecnologia%20when%3A7d&hl=it&gl=IT&ceid=IT:it",
+          "outlet": "TgLa7",
+          "theme": "scienza"
+        },
+        {
+          "url": "https://news.google.com/rss/search?q=site%3Atg.la7.it/cultura-e-societa%20when%3A7d&hl=it&gl=IT&ceid=IT:it",
+          "outlet": "TgLa7",
+          "theme": "cultura"
+        },
+        {
+          "url": "https://news.google.com/rss/search?q=site%3Atg.la7.it/sport%20when%3A7d&hl=it&gl=IT&ceid=IT:it",
+          "outlet": "TgLa7",
+          "theme": "sport"
+        }
+      ]
+    },
+    {
       "id": "nih",
       "name": "National Institutes of Health",
       "color": "#20558A",

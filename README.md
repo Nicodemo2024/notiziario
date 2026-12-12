@@ -1,6 +1,6 @@
 # Notiziario
 
-Aggregatore di notizie da RaiNews, Google News, Samsung Newsroom, ANSA, TgCom24 (Mediaset),
+Aggregatore di notizie da RaiNews, Google News, Samsung Newsroom, ANSA, TgCom24 (Mediaset), TgLa7,
 Associated Press, Reuters, BBC News, PBS NewsHour, Bloomberg, CBS News, The Guardian,
 CNN, NBC News e Fox News, più fonti scientifiche (National Institutes of Health,
 National Academy of Sciences, Science/AAAS, JSTOR Daily, PubMed, National Geographic Italia,
@@ -30,7 +30,7 @@ visitatori (che possono comunque crearne di propri, salvati nel loro browser).
 AP, Reuters e CNN non offrono più feed RSS pubblici funzionanti: i loro articoli
 arrivano da Google News, limitati ai rispettivi siti. Lo stesso vale per NIH, National
 Academy of Sciences, Science (AAAS), PubMed e National Geographic Italia, che bloccano
-le richieste automatiche o non hanno feed. PubMed porta gli articoli di ricerca appena
+le richieste automatiche o non hanno feed, e per TgLa7, il cui feed RSS è fermo dal 2025. PubMed porta gli articoli di ricerca appena
 indicizzati, non notizie divulgative. AstroNews raccoglie a sua volta articoli di altre
 testate: accanto al titolo compare la testata originale.
 
