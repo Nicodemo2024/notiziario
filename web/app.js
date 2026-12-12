@@ -211,8 +211,12 @@ function customItems(ct) {
 function themeItems(id) {
   const ct = customThemes().find((t) => t.id === id);
   if (ct) return customItems(ct);
-  return (S.news?.items || []).filter((i) => i.themes.includes(id));
+  // le notizie cercate apposta per i temi personali restano nei loro temi
+  return (S.news?.items || []).filter((i) => !i.topic && i.themes.includes(id));
 }
+
+const gnSearchURL = (q) => `https://news.google.com/search?q=${encodeURIComponent(q)}&hl=it&gl=IT&ceid=IT:it`;
+const gnLink = (q, label) => `<a href="${esc(gnSearchURL(q))}" target="_blank" rel="noopener noreferrer">${label || `Cerca “${esc(q)}” su Google News`}</a>`;
 
 const scoped = (items) => (S.scope === 'entrambe' ? items : items.filter((i) => i.scope === S.scope));
 function searched(items) {
@@ -358,7 +362,9 @@ function renderHome() {
         <a href="#/tema/${esc(t.id)}">Tutte (${its.length})</a></header>
         <ul class="mini">${its.slice(0, 4).map(miniHTML).join('')}</ul></div>`;
     }
-    if (!any) h += '<p class="empty">Nessuna notizia trovata.</p>';
+    if (!any) h += S.q
+      ? `<p class="empty">Nessuna delle notizie raccolte parla di “${esc(S.q)}”. ${gnLink(S.q)}.</p>`
+      : '<p class="empty">Nessuna notizia trovata.</p>';
     h += '</div>';
   }
   return h + '</section>';
@@ -377,7 +383,16 @@ function renderList(items, customId) {
   }
   h += '</div>';
   if (!shown.length) {
-    h += `<p class="empty">Nessuna notizia corrisponde ai filtri scelti. ${S.q ? 'Prova a cambiare la ricerca o ' : 'Prova a '}selezionare “Entrambe” in alto.</p>`;
+    const ct = customId ? customThemes().find((t) => t.id === customId) : null;
+    if (S.q) {
+      h += `<p class="empty">Nessuna delle notizie raccolte parla di “${esc(S.q)}”. ${gnLink(S.q)}, oppure seleziona “Entrambe” in alto.</p>`;
+    } else if (ct?.keywords?.length && !items.length) {
+      const q = ct.keywords.map((k) => (k.includes(' ') ? `"${k}"` : k)).join(' OR ');
+      h += `<p class="empty">Nessuna delle notizie raccolte negli ultimi giorni contiene ${ct.keywords.length === 1 ? 'la parola chiave' : 'le parole chiave'} del tema.
+        ${MODE === 'server' ? 'Il Notiziario le cerca anche su Google News: se non compare nulla, in questi giorni non ne parla nessuno. ' : ''}${gnLink(q, 'Cerca su Google News')}.</p>`;
+    } else {
+      h += '<p class="empty">Nessuna notizia corrisponde ai filtri scelti. Prova a selezionare “Entrambe” in alto.</p>';
+    }
     return h;
   }
   h += `<div class="list">${shown.slice(0, S.limit).map((i) => cardHTML(i, customId)).join('')}</div>`;
@@ -872,7 +887,8 @@ document.addEventListener('submit', async (e) => {
     }
     await busy(btn, async () => {
       const th = await store.saveTheme(draft);
-      await reloadConfig();
+      // sul PC il server cerca subito le parole chiave del tema su Google News
+      if (MODE === 'server' && draft.keywords.length) await load(); else await reloadConfig();
       toast(draft.id ? 'Modifiche salvate' : `Tema creato: ${th.name}`);
       location.hash = `#/tema/${encodeURIComponent(th.id)}`;
     });

@@ -478,7 +478,7 @@ def host_slot(url):
 def fetch_feed(job):
     src, feed = job
     err = None
-    for attempt in range(3):
+    for attempt in range(4):
         try:
             with host_slot(feed["url"]):
                 data, _, _ = fetch(feed["url"])
@@ -486,9 +486,10 @@ def fetch_feed(job):
             return src, feed, entries[:MAX_PER_FEED], None
         except HTTPError as e:
             err = e
-            if e.code not in (429, 500, 502, 503, 504):
+            if e.code not in (429, 500, 502, 503, 504) or attempt == 3:
                 break
-            time.sleep(3 * (attempt + 1))
+            # 429 = troppe richieste: Google News va lasciato respirare piu' a lungo
+            time.sleep((5, 15, 30)[attempt] if e.code == 429 else 3 * (attempt + 1))
         except Exception as e:  # noqa: BLE001 - un feed rotto non deve fermare gli altri
             err = e
             break
@@ -812,11 +813,45 @@ def translate_items(items):
                 it["summary"] = s_it
 
 
+def theme_search_url(keywords):
+    """Ricerca Google News per le parole chiave di un tema personale (ultimi 3 giorni)."""
+    terms = [f'"{k}"' if " " in k else k for k in (k.replace('"', "").strip() for k in keywords) if k][:8]
+    return f"https://news.google.com/rss/search?q={quote(' OR '.join(terms) + ' when:3d')}&{GN}"
+
+
+def theme_jobs(cfg, sources):
+    """Un feed in più per ogni tema personale con parole chiave: cosi' il tema trova notizie
+    anche quando i feed generali non ne parlano. Le notizie arrivano come Google News."""
+    google = next((s for s in sources if s["id"] == "google"), None)
+    if not google:
+        return []
+    jobs = []
+    for ct in cfg.get("customThemes", []):
+        kws = [k for k in ct.get("keywords", []) if isinstance(k, str) and k.strip()]
+        if not kws or (ct.get("sources") and "google" not in ct["sources"]):
+            continue
+        jobs.append((google, {"url": theme_search_url(kws), "topic": ct["id"]}))
+    return jobs
+
+
+def kw_fold(s):
+    return "".join(c for c in unicodedata.normalize("NFD", (s or "").lower()) if not unicodedata.combining(c))
+
+
+def topic_match(item, cfg):
+    """Google News trova la parola anche nel testo dell'articolo: si tiene solo se e' nel titolo."""
+    ct = next((t for t in cfg.get("customThemes", []) if t["id"] == item["topic"]), None)
+    txt = kw_fold(item["title"])
+    return bool(ct) and any(re.search(r"(^|[^a-z0-9])" + re.escape(kw_fold(k).strip()), txt)
+                            for k in ct.get("keywords", []) if isinstance(k, str) and k.strip())
+
+
 def build_news():
     cfg = load_config()
     now = time.time()
     sources = [s for s in cfg["sources"] if s.get("enabled", True)]
     jobs = [(s, f) for s in sources for f in s["feeds"]]
+    jobs += theme_jobs(cfg, sources)
     with ThreadPoolExecutor(max_workers=16) as ex:
         results = list(ex.map(fetch_feed, jobs))
 
@@ -882,6 +917,10 @@ def build_news():
                 "_srcscope": src.get("scope", "auto"),
                 "lang": feed.get("lang") or src.get("lang") or "it",
             }
+            if feed.get("topic"):
+                it["topic"] = feed["topic"]
+                if not topic_match(it, cfg):
+                    continue
             by_key[key] = it
             items.append(it)
 
@@ -900,7 +939,8 @@ def build_news():
     translate_items(final)
 
     core_ids = [s["id"] for s in sources if s.get("core")]
-    clusters = build_clusters(final, core_ids, now)
+    # le ricerche dei temi personali non contano per le storie in comune della prima pagina
+    clusters = build_clusters([i for i in final if not i.get("topic")], core_ids, now)
 
     return {
         "generated": now,
@@ -1100,6 +1140,7 @@ class Handler(SimpleHTTPRequestHandler):
             else:
                 cfg["customThemes"].append(th)
             save_config(cfg)
+            invalidate()
             return self.send_json({"theme": existing or th})
 
         if len(parts) == 4 and parts[:2] == ["api", "themes"] and parts[3] in ("pin", "unpin"):
@@ -1142,6 +1183,7 @@ class Handler(SimpleHTTPRequestHandler):
         if len(parts) == 3 and parts[:2] == ["api", "themes"]:
             cfg["customThemes"] = [t for t in cfg["customThemes"] if t["id"] != parts[2]]
             save_config(cfg)
+            invalidate()
             return self.send_json({"ok": True})
         return self.fail("Richiesta non riconosciuta.", 404)
 
