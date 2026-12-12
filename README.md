@@ -1,6 +1,6 @@
 # Notiziario
 
-Aggregatore di notizie da RaiNews, Google News, Samsung Newsroom, ANSA, Mediaset TgCom24,
+Aggregatore di notizie da RaiNews, Google News, Samsung Newsroom, ANSA, TgCom24 (Mediaset),
 Associated Press, Reuters, BBC News, PBS NewsHour, Bloomberg, CBS News, The Guardian,
 CNN, NBC News e Fox News, più fonti scientifiche (National Institutes of Health,
 National Academy of Sciences, Science/AAAS, JSTOR Daily, PubMed, National Geographic Italia,

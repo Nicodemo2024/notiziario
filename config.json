@@ -359,7 +359,7 @@
     },
     {
       "id": "mediaset",
-      "name": "Mediaset TgCom24",
+      "name": "TgCom24",
       "color": "#1D4ED8",
       "builtin": false,
       "core": false,
@@ -384,6 +384,30 @@
         {
           "url": "https://www.tgcom24.mediaset.it/rss/economia.xml",
           "theme": "economia"
+        },
+        {
+          "url": "https://www.tgcom24.mediaset.it/rss/spettacolo.xml",
+          "theme": "cultura"
+        },
+        {
+          "url": "https://www.tgcom24.mediaset.it/rss/televisione.xml",
+          "theme": "cultura"
+        },
+        {
+          "url": "https://www.tgcom24.mediaset.it/rss/cultura.xml",
+          "theme": "cultura"
+        },
+        {
+          "url": "https://www.tgcom24.mediaset.it/rss/salute.xml",
+          "theme": "salute"
+        },
+        {
+          "url": "https://www.tgcom24.mediaset.it/rss/animali.xml",
+          "theme": "natura"
+        },
+        {
+          "url": "https://www.tgcom24.mediaset.it/rss/sport.xml",
+          "theme": "sport"
         }
       ]
     },
