@@ -386,6 +386,132 @@
           "theme": "economia"
         }
       ]
+    },
+    {
+      "id": "nih",
+      "name": "National Institutes of Health",
+      "color": "#20558A",
+      "builtin": false,
+      "core": false,
+      "enabled": true,
+      "scope": "internazionale",
+      "feeds": [
+        {
+          "url": "https://news.google.com/rss/search?q=site%3Awww.nih.gov%20when%3A7d&hl=en-US&gl=US&ceid=US:en",
+          "theme": "salute"
+        }
+      ],
+      "lang": "en"
+    },
+    {
+      "id": "nas",
+      "name": "National Academy of Sciences",
+      "color": "#4B3B8F",
+      "builtin": false,
+      "core": false,
+      "enabled": true,
+      "scope": "internazionale",
+      "feeds": [
+        {
+          "url": "https://news.google.com/rss/search?q=site%3Anasonline.org%20OR%20site%3Anationalacademies.org%20when%3A14d&hl=en-US&gl=US&ceid=US:en",
+          "theme": "scienza"
+        }
+      ],
+      "lang": "en"
+    },
+    {
+      "id": "aaas",
+      "name": "Science (AAAS)",
+      "color": "#A4161A",
+      "builtin": false,
+      "core": false,
+      "enabled": true,
+      "scope": "internazionale",
+      "feeds": [
+        {
+          "url": "https://news.google.com/rss/search?q=site%3Ascience.org/content/article%20when%3A3d&hl=en-US&gl=US&ceid=US:en",
+          "theme": "scienza"
+        }
+      ],
+      "lang": "en"
+    },
+    {
+      "id": "jstor",
+      "name": "JSTOR Daily",
+      "color": "#99252B",
+      "builtin": false,
+      "core": false,
+      "enabled": true,
+      "scope": "internazionale",
+      "feeds": [
+        {
+          "url": "https://daily.jstor.org/feed/",
+          "theme": "cultura"
+        }
+      ],
+      "lang": "en"
+    },
+    {
+      "id": "pubmed",
+      "name": "PubMed",
+      "color": "#326599",
+      "builtin": false,
+      "core": false,
+      "enabled": true,
+      "scope": "internazionale",
+      "feeds": [
+        {
+          "url": "https://news.google.com/rss/search?q=site%3Apubmed.ncbi.nlm.nih.gov%20when%3A3d&hl=en-US&gl=US&ceid=US:en",
+          "theme": "salute",
+          "outlet": "PubMed"
+        }
+      ],
+      "lang": "en"
+    },
+    {
+      "id": "natgeo",
+      "name": "National Geographic Italia",
+      "color": "#E5B000",
+      "builtin": false,
+      "core": false,
+      "enabled": true,
+      "scope": "auto",
+      "feeds": [
+        {
+          "url": "https://news.google.com/rss/search?q=site%3Anationalgeographic.it%20-photoclub%20when%3A7d&hl=it&gl=IT&ceid=IT:it",
+          "theme": "natura"
+        }
+      ]
+    },
+    {
+      "id": "astronomia",
+      "name": "Astronomia.com",
+      "color": "#1E3A8A",
+      "builtin": false,
+      "core": false,
+      "enabled": true,
+      "scope": "auto",
+      "feeds": [
+        {
+          "url": "https://www.astronomia.com/feed/",
+          "theme": "scienza"
+        }
+      ]
+    },
+    {
+      "id": "astronews",
+      "name": "AstroNews",
+      "color": "#0F4C5C",
+      "builtin": false,
+      "core": false,
+      "enabled": true,
+      "scope": "auto",
+      "feeds": [
+        {
+          "url": "https://www.astronews.it/rss/top/",
+          "theme": "scienza"
+        }
+      ]
     }
   ],
   "customThemes": [

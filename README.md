@@ -2,7 +2,9 @@
 
 Aggregatore di notizie da RaiNews, Google News, Samsung Newsroom, ANSA, Mediaset TgCom24,
 Associated Press, Reuters, BBC News, PBS NewsHour, Bloomberg, CBS News, The Guardian,
-CNN, NBC News e Fox News, con temi
+CNN, NBC News e Fox News, più fonti scientifiche (National Institutes of Health,
+National Academy of Sciences, Science/AAAS, JSTOR Daily, PubMed, National Geographic Italia,
+Astronomia.com, AstroNews), con temi
 (politica, scienza, fisica, natura, tecnologia…), filtro nazionale/internazionale,
 storie in comune tra RaiNews e Google News e temi personali.
 
@@ -26,7 +28,11 @@ repository, le sue fonti e i suoi temi compaiono anche nella versione web, per t
 visitatori (che possono comunque crearne di propri, salvati nel loro browser).
 
 AP, Reuters e CNN non offrono più feed RSS pubblici funzionanti: i loro articoli
-arrivano da Google News, limitati ai rispettivi siti.
+arrivano da Google News, limitati ai rispettivi siti. Lo stesso vale per NIH, National
+Academy of Sciences, Science (AAAS), PubMed e National Geographic Italia, che bloccano
+le richieste automatiche o non hanno feed. PubMed porta gli articoli di ricerca appena
+indicizzati, non notizie divulgative. AstroNews raccoglie a sua volta articoli di altre
+testate: accanto al titolo compare la testata originale.
 
 ## Aggiungere fonti alla versione web
 
@@ -46,4 +52,4 @@ Le notizie appartengono alle rispettive testate: il sito pubblico mostra titoli,
 
 ## Notizie in inglese
 
-I titoli e i riassunti delle fonti in inglese (AP, Reuters, BBC, PBS, Bloomberg, CBS, Guardian, CNN, NBC, Fox News e Samsung globale) vengono tradotti in italiano con Google Traduttore. Aprendo un titolo, l'articolo si apre già tradotto; accanto c'è il link "Originale in inglese". Le traduzioni sono salvate in `traduzioni.json`, che non va pubblicato. Per aggiungere una fonte in un'altra lingua, metti `"lang": "en"` (o il codice della lingua) nella fonte dentro `config.json` o `fonti.json`. Per disattivare la traduzione: variabile d'ambiente `NEWS_TRANSLATE=0`.
+I titoli e i riassunti delle fonti in inglese (AP, Reuters, BBC, PBS, Bloomberg, CBS, Guardian, CNN, NBC, Fox News, NIH, National Academy of Sciences, Science, JSTOR Daily, PubMed e Samsung globale) vengono tradotti in italiano con Google Traduttore. Aprendo un titolo, l'articolo si apre già tradotto; accanto c'è il link "Originale in inglese". Le traduzioni sono salvate in `traduzioni.json`, che non va pubblicato. Per aggiungere una fonte in un'altra lingua, metti `"lang": "en"` (o il codice della lingua) nella fonte dentro `config.json` o `fonti.json`. Per disattivare la traduzione: variabile d'ambiente `NEWS_TRANSLATE=0`.

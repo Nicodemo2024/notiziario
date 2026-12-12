@@ -439,6 +439,11 @@ def parse_entry(el):
 
 def parse_feed(data):
     data = data.lstrip(b"\xef\xbb\xbf \t\r\n")
+    if not data.startswith(b"<?xml"):
+        try:
+            data.decode("utf-8")
+        except UnicodeDecodeError:   # feed in Latin-1/Windows-1252 senza dichiararlo (es. astronews.it)
+            data = data.decode("cp1252", "replace").encode("utf-8")
     root = ET.fromstring(data)
     _, rtag = split_tag(root.tag)
     if rtag not in ("rss", "feed", "rdf"):
@@ -839,6 +844,12 @@ def build_news():
                 if not outlet:
                     m = OUTLET_RE.search(e["desc"])
                     outlet = clean(m.group(1)) if m else None
+                if outlet and title.strip(" -") == outlet.strip():   # pagina senza titolo proprio
+                    continue
+                if outlet:
+                    outlet = re.sub(r"\s*\|\s*\(\.gov\)$", "", outlet)
+                if feed.get("outlet"):            # nome da mostrare al posto di quello di Google News
+                    outlet = feed["outlet"]
             else:
                 summary = clean(e["desc"] or e["content"])
                 if summary.lower().startswith(title.lower()[:40]) and len(summary) < len(title) + 20:
