@@ -315,7 +315,7 @@ function cardHTML(it, customId) {
       <h3>${artLink(it)}</h3>
       ${it.summary ? `<p class="sum">${esc(it.summary)}</p>` : ''}
       <div class="meta">
-        <span class="src">${esc(it.outlet || it.sourceName)}</span>${via}
+        <span class="src">${esc(it.outlet || it.sourceName)}</span>${via}${it.also?.length ? `<span>anche su ${esc(it.also.join(', '))}</span>` : ''}
         <span>${ago(it.ts)}</span><span>${SCOPE[it.scope] || ''}</span>
         ${(it.themes || []).map(tagHTML).join('')}
         ${origLink(it)}

@@ -846,6 +846,65 @@ def topic_match(item, cfg):
                             for k in ct.get("keywords", []) if isinstance(k, str) and k.strip())
 
 
+DUP_SIMILARITY = 0.7          # parole del titolo in comune (indice di Jaccard) per dire "copia"
+DUP_WINDOW = 2 * 86400        # le copie escono a poca distanza di tempo
+
+
+def title_key(title):
+    return re.sub(r"[^a-z0-9]+", " ", norm(title)).strip()
+
+
+def dedupe(items):
+    """Toglie le notizie identiche o copiate: stesso titolo a meno di punteggiatura e
+    maiuscole, oppure titoli quasi uguali (la stessa notizia ripresa da un'altra testata).
+    Resta la versione migliore: notizia generale, fonte diretta invece di Google News,
+    con foto, con riassunto, la piu' vecchia (l'originale). Le altre testate finiscono
+    in "also". Restituisce (notizie rimaste, {id tolto: id rimasto})."""
+    def rank(it):
+        return (not it.get("topic"), it["source"] != "google", bool(it.get("image")),
+                bool(it.get("summary")), -(it.get("ts") or 0))
+
+    kept, by_key, index, remap = [], {}, {}, {}
+    for it in sorted(items, key=rank, reverse=True):
+        key = title_key(it["title"])
+        tk = tokens(it["title"])
+        twin = by_key.get(key) if key else None
+        if twin is None and len(tk) >= 4 and it.get("ts"):
+            seen = set()
+            for w in tk:
+                for j in index.get(w, ()):
+                    if j["id"] in seen:
+                        continue
+                    seen.add(j["id"])
+                    jt = j["_dtok"]
+                    if (len(jt) >= 4 and j.get("ts") and abs(it["ts"] - j["ts"]) <= DUP_WINDOW
+                            and len(tk & jt) / len(tk | jt) >= DUP_SIMILARITY):
+                        twin = j
+                        break
+                if twin is not None:
+                    break
+        if twin is not None:
+            remap[it["id"]] = twin["id"]
+            name = it.get("outlet") or it.get("sourceName")
+            also = twin.setdefault("also", [])
+            same = {title_key(n) for n in also + [twin.get("outlet") or twin.get("sourceName") or ""]}
+            if name and title_key(name) not in same and len(also) < 5:
+                also.append(name)
+            continue
+        it["_dtok"] = tk
+        if key:
+            by_key[key] = it
+        for w in tk:
+            index.setdefault(w, []).append(it)
+        kept.append(it)
+    for it in kept:
+        it.pop("_dtok", None)
+        if not it.get("also"):
+            it.pop("also", None)
+    kept.sort(key=lambda i: -(i["ts"] or 0))
+    return kept, remap
+
+
 def build_news():
     cfg = load_config()
     now = time.time()
@@ -937,10 +996,25 @@ def build_news():
         final.append(it)
     final.sort(key=lambda i: -(i["ts"] or 0))
     translate_items(final)
+    by_id_source = {i["id"]: i["source"] for i in final}
 
     core_ids = [s["id"] for s in sources if s.get("core")]
     # le ricerche dei temi personali non contano per le storie in comune della prima pagina
     clusters = build_clusters([i for i in final if not i.get("topic")], core_ids, now)
+
+    # Notizie identiche o copiate: ne resta una sola. Le storie in comune sono gia' calcolate
+    # sull'elenco completo, qui si aggiornano solo i loro riferimenti.
+    final, remap = dedupe(final)
+    for old, new in remap.items():
+        stats[by_id_source[old]]["items"] -= 1
+    for c in clusters:
+        ids = []
+        for x in c["items"]:
+            x = remap.get(x, x)
+            if x not in ids:
+                ids.append(x)
+        c["items"] = ids
+        c["lead"] = remap.get(c["lead"], c["lead"])
 
     return {
         "generated": now,
@@ -949,6 +1023,7 @@ def build_news():
         "stats": stats,
         "items": final,
         "clusters": clusters,
+        "duplicates": len(remap),
     }
 
 
@@ -1188,6 +1263,86 @@ class Handler(SimpleHTTPRequestHandler):
         return self.fail("Richiesta non riconosciuta.", 404)
 
 
+# --------------------------------------------------------------------------
+# Dati per il widget Android: poche notizie per sezione, pronte da mostrare
+# --------------------------------------------------------------------------
+WIDGET_PER_SECTION = 30
+
+
+def art_url(it):
+    """Come nel sito: gli articoli in lingua straniera si aprono gia' tradotti."""
+    lang = it.get("lang") or "it"
+    if lang == "it" or "news.google." in it["link"]:
+        return it["link"]
+    return "https://translate.google.com/translate?" + urlencode({"sl": lang, "tl": "it", "u": it["link"]})
+
+
+def custom_match(it, ct):
+    """Stesse regole dei temi personali del sito (customItems in app.js)."""
+    srcs = set(ct.get("sources") or [])
+    if srcs and it["source"] not in srcs:
+        return False
+    if ct.get("scope") in ("nazionale", "internazionale") and it.get("scope") != ct["scope"]:
+        return False
+    ths = set(ct.get("themes") or [])
+    kws = [kw_fold(k).strip() for k in ct.get("keywords") or [] if isinstance(k, str) and k.strip()]
+    if not kws and not ths:
+        return bool(srcs)
+    if ths & set(it.get("themes") or []):
+        return True
+    txt = kw_fold(" ".join((it.get("title") or "", it.get("summary") or "", it.get("titleOriginal") or "")))
+    return any(re.search(r"(^|[^a-z0-9])" + re.escape(k), txt) for k in kws)
+
+
+def build_widget_data(data, themes):
+    colors = {t["id"]: t.get("color") or "#475569" for t in data["themes"]}
+    colors.update({t["id"]: t.get("color") or "#475569" for t in themes})
+
+    def item(it, n=0):
+        th = (it.get("themes") or ["altro"])[0]
+        w = {"t": it["title"], "u": art_url(it), "o": it.get("outlet") or it.get("sourceName") or "",
+             "ts": int(it.get("ts") or 0), "s": "i" if it.get("scope") == "internazionale" else "n",
+             "c": colors.get(th, "#475569")}
+        if it.get("image"):
+            w["img"] = it["image"]
+        if n > 1:
+            w["n"] = n
+        return w
+
+    general = [i for i in data["items"] if not i.get("topic")]
+    by_id = {i["id"]: i for i in data["items"]}
+    home, used = [], set()
+    for c in data["clusters"][:12]:
+        lead = by_id.get(c["lead"])
+        if lead and lead["id"] not in used:
+            used.add(lead["id"])
+            home.append(item(lead, len(c.get("outlets") or [])))
+    for it in general:
+        if len(home) >= WIDGET_PER_SECTION:
+            break
+        if it["id"] not in used:
+            used.add(it["id"])
+            home.append(item(it))
+
+    sections = [{"id": "home", "name": "Prima pagina", "color": "#1D4ED8", "items": home}]
+    base = [t for t in data["themes"] if t["id"] != "altro"]
+    for t in base:
+        its = [i for i in general if t["id"] in (i.get("themes") or [])][:WIDGET_PER_SECTION]
+        sections.append({"id": t["id"], "name": t["name"], "color": colors[t["id"]], "items": [item(i) for i in its]})
+    for ct in themes:
+        found = [i for i in data["items"] if custom_match(i, ct)]
+        ids = {i["id"] for i in found}
+        found += [p for p in ct.get("pinned") or [] if p.get("id") not in ids and p.get("title") and p.get("link")]
+        found.sort(key=lambda i: -(i.get("ts") or 0))
+        sections.append({"id": ct["id"], "name": ct["name"], "color": colors[ct["id"]], "custom": True,
+                         "items": [item(i) for i in found[:WIDGET_PER_SECTION]]})
+    for t in data["themes"]:
+        if t["id"] == "altro":
+            its = [i for i in general if "altro" in (i.get("themes") or [])][:WIDGET_PER_SECTION]
+            sections.append({"id": "altro", "name": t["name"], "color": colors["altro"], "items": [item(i) for i in its]})
+    return {"v": 1, "generated": int(data.get("generated") or time.time()), "sections": sections}
+
+
 def build_static(outdir, public):
     """Genera il sito statico (per GitHub Pages): pagine + data/news.json + data/config.json.
 
@@ -1222,6 +1377,8 @@ def build_static(outdir, public):
     os.makedirs(os.path.join(out, "data"), exist_ok=True)
     with open(os.path.join(out, "data", "news.json"), "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+    with open(os.path.join(out, "data", "widget.json"), "w", encoding="utf-8") as f:
+        json.dump(build_widget_data(data, shared_themes), f, ensure_ascii=False, separators=(",", ":"))
     with open(os.path.join(out, "data", "config.json"), "w", encoding="utf-8") as f:
         json.dump({
             "sources": [s for s in cfg["sources"] if s.get("enabled", True)],
@@ -1231,7 +1388,8 @@ def build_static(outdir, public):
         }, f, ensure_ascii=False)
     open(os.path.join(out, ".nojekyll"), "w").close()
     total_err = sum(len(s["errors"]) for s in data["stats"].values())
-    print(f"Sito statico in {out}: {len(data['items'])} notizie, "
+    print(f"Sito statico in {out}: {len(data['items'])} notizie "
+          f"({data.get('duplicates', 0)} doppioni tolti), "
           f"{len(data['clusters'])} storie in comune, {total_err} feed con errori.")
 
 
