@@ -53,3 +53,13 @@ Le notizie appartengono alle rispettive testate: il sito pubblico mostra titoli,
 ## Notizie in inglese
 
 I titoli e i riassunti delle fonti in inglese (AP, Reuters, BBC, PBS, Bloomberg, CBS, Guardian, CNN, NBC, Fox News, NIH, National Academy of Sciences, Science, JSTOR Daily, PubMed e Samsung globale) vengono tradotti in italiano con Google Traduttore. Aprendo un titolo, l'articolo si apre già tradotto; accanto c'è il link "Originale in inglese". Le traduzioni sono salvate in `traduzioni.json`, che non va pubblicato. Per aggiungere una fonte in un'altra lingua, metti `"lang": "en"` (o il codice della lingua) nella fonte dentro `config.json` o `fonti.json`. Per disattivare la traduzione: variabile d'ambiente `NEWS_TRANSLATE=0`.
+
+## Notizie doppie
+
+Le notizie identiche o copiate vengono tolte da sole: due titoli uguali (a meno di punteggiatura e maiuscole), oppure quasi uguali e usciti a meno di 2 giorni di distanza, contano come una notizia sola. Resta la versione migliore (fonte diretta invece di Google News, con foto e riassunto, la più vecchia); sotto compare "anche su …" con le altre testate. La soglia è `DUP_SIMILARITY` in `server.py`.
+
+## Widget Android
+
+La cartella `android/` contiene una piccola app con un widget per la schermata Home: mostra le notizie di `data/widget.json`, che il sito pubblica a ogni aggiornamento (prima pagina, temi e temi del sito, 30 notizie per sezione). GitHub Actions la compila (`.github/workflows/android.yml`) quando cambia qualcosa in `android/` e la pubblica nella release `widget`; nel sito, menu **Widget Android**, c'è il link per scaricarla e la guida all'installazione.
+
+L'app è firmata con una chiave salvata nei segreti del repository (`ANDROID_KEYSTORE`, `ANDROID_KEYSTORE_PASSWORD`); la copia locale è in `android-firma/`, che non va pubblicata. Senza la stessa chiave il telefono non accetta gli aggiornamenti.

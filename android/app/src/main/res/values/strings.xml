@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Notiziario</string>
+    <string name="widget_desc">Le ultime notizie del Notiziario: prima pagina, un tema o un tuo tema personale.</string>
+    <string name="config_title">Cosa mostra il widget</string>
+    <string name="refresh">Aggiorna le notizie</string>
+    <string name="loading">Carico le notizie…</string>
+</resources>

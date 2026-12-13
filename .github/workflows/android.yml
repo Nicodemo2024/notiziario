@@ -1,0 +1,68 @@
+name: Widget Android
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Controlla la chiave di firma
+        id: key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::warning::Mancano i segreti ANDROID_KEYSTORE e ANDROID_KEYSTORE_PASSWORD: l'app viene compilata ma non pubblicata."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/firma.p12"
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      # Senza chiave si compila lo stesso (firma di prova), per controllare il codice, ma non si pubblica
+      - name: Compila l'app
+        working-directory: android
+        env:
+          KEYSTORE_FILE: ${{ steps.key.outputs.ok == 'true' && format('{0}/firma.p12', runner.temp) || '' }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          VERSION_CODE: ${{ github.run_number }}
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Pubblica l'APK
+        if: steps.key.outputs.ok == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk Notiziario-widget.apk
+          NOTES="Versione 1.${{ github.run_number }}. Scarica Notiziario-widget.apk dal telefono e installalo: la guida e' nel sito, menu Widget Android."
+          if gh release view widget >/dev/null 2>&1; then
+            gh release edit widget --notes "$NOTES"
+          else
+            gh release create widget --target "${{ github.sha }}" --title "Widget Android del Notiziario" --notes "$NOTES"
+          fi
+          gh release upload widget Notiziario-widget.apk --clobber

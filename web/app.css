@@ -336,6 +336,9 @@ body::before {
 .panel { background: var(--panel); border-radius: var(--r-lg); padding: 20px 22px; max-width: 900px; margin-bottom: 18px; }
 .panel h2 { margin: 0 0 6px; font-size: 1.25rem; }
 .panel > p { margin: 0 0 14px; color: var(--muted); max-width: 70ch; }
+.widget-page h3 { margin: 18px 0 6px; font-size: 1.05rem; }
+.widget-page ol, .widget-page ul { margin: 0; padding-left: 1.3em; max-width: 70ch; line-height: 1.55; }
+.widget-page li { margin-bottom: 6px; }
 .form { display: grid; gap: 14px; }
 .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
 .field { display: grid; gap: 5px; font-size: .9rem; font-weight: 600; }

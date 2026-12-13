@@ -2,3 +2,8 @@ __pycache__/
 _site/
 *.tmp
 traduzioni.json
+android-firma/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties

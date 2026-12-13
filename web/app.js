@@ -576,6 +576,29 @@ function applyBackground() {
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyBackground);
 applyBackground();
 
+/* ---------------- widget Android ---------------- */
+function renderWidget() {
+  const repo = S.config?.repo || 'Nicodemo2024/notiziario';
+  const apk = `https://github.com/${repo}/releases/download/widget/Notiziario-widget.apk`;
+  return `<div class="panel widget-page"><h2>Il Notiziario sulla schermata Home</h2>
+    <p>Su Android un sito non può diventare un widget: serve una piccola app. L'app Notiziario mette sulla Home un widget con le notizie di questo sito, aggiornate ogni 30 minuti. Puoi scegliere la prima pagina, un tema o uno dei temi del sito, e se vedere tutte le notizie, solo quelle italiane o solo dal mondo.</p>
+    <p><a class="btn" href="${esc(apk)}" rel="noopener">Scarica l'app per Android</a></p>
+    <h3>Come installarla</h3>
+    <ol>
+      <li>Apri questa pagina dal telefono e tocca <strong>Scarica l'app per Android</strong>.</li>
+      <li>Apri il file scaricato, <em>Notiziario-widget.apk</em>. L'app non è sul Play Store: la prima volta Android chiede di consentire l'installazione da questa fonte (il browser o l'app File). Consentila e torna indietro.</li>
+      <li>Tocca <strong>Installa</strong>, poi apri l'app e tocca <strong>Aggiungi il widget alla Home</strong>. In alternativa: tieni premuto su uno spazio vuoto della Home, tocca <strong>Widget</strong> e cerca <strong>Notiziario</strong>.</li>
+    </ol>
+    <h3>Nel widget</h3>
+    <ul>
+      <li>Tocca una notizia per leggerla; quelle in inglese si aprono già tradotte.</li>
+      <li>Tocca il nome della sezione, sotto «Notiziario», per cambiare sezione o ambito.</li>
+      <li>Tocca la freccia per aggiornare subito.</li>
+      <li>Tienilo premuto per allargarlo: sui pieghevoli Samsung si adatta allo schermo aperto e chiuso.</li>
+    </ul>
+    <p>Per aggiornare l'app basta scaricarla e installarla di nuovo: il widget resta dov'è.</p></div>`;
+}
+
 function renderBackground() {
   const { bg, globe } = bgPref();
   let h = `<div class="panel"><h2>Sfondo della pagina</h2>
@@ -618,6 +641,7 @@ function setHeadline(p) {
     if (t) h.style.setProperty('--hc', t.color);
   } else if (p[0] === 'fonti') title = 'Fonti di notizie';
   else if (p[0] === 'sfondo') title = 'Sfondo';
+  else if (p[0] === 'widget') title = 'Widget Android';
   else if (p[0] === 'temi' && p[1] === 'nuovo') title = 'Nuovo tema';
   else if (p[0] === 'temi') title = 'Modifica il tema';
   else title = 'Notiziario';
@@ -642,6 +666,7 @@ function renderNav() {
   h += '<div class="nav-group">Impostazioni</div>';
   h += link('fonti', 'Fonti di notizie', { count: S.config ? S.config.sources.filter((s) => s.enabled !== false).length : '' });
   h += link('sfondo', 'Sfondo');
+  h += link('widget', 'Widget Android');
   nav.innerHTML = h;
   renderQuick(cur);
 }
@@ -737,6 +762,7 @@ function renderMain() {
   else if (p[0] === 'tema') h = renderTheme(p[1]);
   else if (p[0] === 'fonti') h = renderSources();
   else if (p[0] === 'sfondo') h = renderBackground();
+  else if (p[0] === 'widget') h = renderWidget();
   else if (p[0] === 'temi' && p[1] === 'nuovo') h = renderEditor(null);
   else if (p[0] === 'temi' && p[2] === 'modifica') h = renderEditor(p[1]);
   else h = '<p class="empty">Pagina non trovata. <a href="#/">Torna alla prima pagina</a>.</p>';

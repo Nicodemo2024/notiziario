@@ -1,0 +1,50 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Numero di versione: lo passa GitHub Actions (numero della compilazione)
+def buildNumber = Integer.parseInt(System.getenv('VERSION_CODE') ?: '1')
+def keystore = System.getenv('KEYSTORE_FILE')
+
+android {
+    namespace 'io.github.nicodemo2024.notiziario'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'io.github.nicodemo2024.notiziario'
+        minSdk 26
+        targetSdk 34
+        versionCode buildNumber
+        versionName "1.${buildNumber}"
+    }
+
+    signingConfigs {
+        release {
+            if (keystore) {
+                storeFile file(keystore)
+                storeType 'pkcs12'
+                storePassword System.getenv('KEYSTORE_PASSWORD')
+                keyAlias 'notiziario'
+                keyPassword System.getenv('KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // Senza chiave (prova sul PC) si firma con la chiave di debug
+            signingConfig keystore ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+}
