@@ -58,7 +58,22 @@ I titoli e i riassunti delle fonti in inglese (AP, Reuters, BBC, PBS, Bloomberg,
 
 Il segnalibro in alto a destra di ogni notizia la mette da parte per leggerla più tardi. In **Notizie salvate** la raccolta si riordina per famiglia, tema, tag o data: ogni notizia può stare in una famiglia (le crei tu, con nome e colore), avere più tag ed essere segnata come letta.
 
-La raccolta è personale e non viene pubblicata: sul sito resta nel browser (`localStorage`), sul computer nel file `salvate.json`, escluso da Git. Le due raccolte sono separate: per copiarne una su un altro dispositivo si usano **Esporta** e **Importa**, in fondo alla pagina.
+La raccolta è personale e non viene pubblicata: sul sito resta nel browser (`localStorage`), sul computer nel file `salvate.json`, escluso da Git. Chi legge può collegare il proprio **OneDrive** o **Google Drive**: una copia va nel file `notiziario-salvate.json` e i dispositivi collegati allo stesso cloud restano allineati, anche se modificati senza rete. Il Notiziario vede solo quel file. **Esporta** e **Importa** fanno una copia di sicurezza a mano.
+
+### Attivare OneDrive e Google Drive
+
+Google e Microsoft chiedono di registrare il sito una volta sola. Il codice che danno è pubblico (non è una password) e va in `config.json`:
+
+```json
+"cloud": { "google": "….apps.googleusercontent.com", "microsoft": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" }
+```
+
+Indirizzi di ritorno da registrare in entrambi: `https://nicodemo2024.github.io/notiziario/accesso.html` e, per il computer, `http://localhost:PORTA/accesso.html` (la porta è quella con cui si apre il Notiziario).
+
+- **Google** ([console](https://console.cloud.google.com/)): nuovo progetto, attiva *Google Drive API*, configura la schermata di consenso (utenti esterni, permesso `drive.file`, stato *In produzione*), poi crea un *ID client OAuth* di tipo *Applicazione web* con gli URI di reindirizzamento qui sopra. Il "client secret" non serve e non va pubblicato.
+- **Microsoft** ([registrazione app](https://entra.microsoft.com/)): nuova registrazione per soli account personali, piattaforma *Applicazione a pagina singola* con gli URI qui sopra, permesso delegato *Microsoft Graph → Files.ReadWrite.AppFolder*. Serve una directory di Microsoft Entra.
+
+Senza un server in mezzo l'accesso scade: dopo circa un'ora con Google, entro 24 ore con Microsoft. Le modifiche restano sul dispositivo e partono appena si ricollega.
 
 ## Notizie doppie
 

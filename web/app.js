@@ -14,6 +14,7 @@ const S = {
   scope: 'entrambe', q: '', src: 'tutte', limit: PAGE,
   byId: null, rendered: new Map(), tickerGen: null,
   saved: null, savedError: null, savedRead: 'tutte', savedTag: '', newFamilyFor: null, manageOpen: false,
+  cloud: { state: '', msg: '' },
 };
 
 /* ---------------- dati ---------------- */
@@ -100,6 +101,8 @@ async function load(refresh = false) {
     }
     S.error = null;
     if (refresh) toast('Notizie aggiornate');
+    attempt(finishAccess);
+    syncSoon();
   } catch (e) {
     S.error = e.message;
   }
@@ -555,8 +558,10 @@ function updatePreview() {
 }
 
 /* ---------------- notizie salvate ----------------
-   Raccolta personale: sul PC sta in salvate.json (fuori da GitHub), sul sito nel browser.
-   { items: [notizia + savedAt, family, tags, read], families: [{ id, name, color }] } */
+   Raccolta personale: sul PC sta in salvate.json (fuori da GitHub), sul sito nel browser;
+   se chi legge lo collega, una copia sta nel suo OneDrive o Google Drive.
+   { items: [notizia + savedAt, family, tags, read, m], families: [{ id, name, color, m }],
+     gone: { id notizia: quando }, goneFamilies: { id famiglia: quando } } */
 const SAVED_KEYS = ['id', 'title', 'link', 'summary', 'image', 'ts', 'source', 'sourceName', 'outlet', 'themes', 'scope', 'lang', 'titleOriginal'];
 const SAVE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="bm" d="M6.5 3.5h11a1.5 1.5 0 0 1 1.5 1.5v15.5l-7-4.6-7 4.6V5a1.5 1.5 0 0 1 1.5-1.5z"/><path class="ck" d="M8.6 9.6l2.5 2.5 4.4-4.7"/></svg>';
 const isHttp = (u) => /^https?:\/\//i.test(u || '');
@@ -569,7 +574,7 @@ function cleanSaved(doc) {
   for (const f of Array.isArray(doc?.families) ? doc.families : []) {
     const name = cleanFamily(f?.name);
     if (!name || !f.id || families.some((x) => x.id === String(f.id))) continue;
-    families.push({ id: String(f.id), name, color: /^#[0-9a-f]{6}$/i.test(f.color) ? f.color : PALETTE[families.length % PALETTE.length] });
+    families.push({ id: String(f.id), name, color: /^#[0-9a-f]{6}$/i.test(f.color) ? f.color : PALETTE[families.length % PALETTE.length], m: Number(f.m) || 1 });
   }
   const items = [];
   const seen = new Set();
@@ -585,9 +590,11 @@ function cleanSaved(doc) {
     it.family = families.some((f) => f.id === raw.family) ? raw.family : '';
     it.tags = [...new Set((Array.isArray(raw.tags) ? raw.tags : []).map(cleanTag).filter(Boolean))];
     it.read = !!raw.read;
+    it.m = Number(raw.m) || it.savedAt * 1000 || 1;
     items.push(it);
   }
-  return { v: 1, items, families };
+  const times = (o) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([, t]) => Number(t) > 0).map(([id, t]) => [id, Number(t)]));
+  return { v: 2, items, families, gone: times(doc?.gone), goneFamilies: times(doc?.goneFamilies) };
 }
 
 async function readSaved() {
@@ -602,16 +609,20 @@ async function writeSaved(doc) {
 
 /* Ogni modifica rilegge la raccolta, così due schede aperte non si cancellano le notizie a vicenda */
 let savedQueue = Promise.resolve();
-function changeSaved(fn) {
-  const job = savedQueue.then(async () => {
-    const doc = await readSaved();
-    const out = fn(doc);
-    await writeSaved(doc);
-    S.saved = doc;
-    return out;
-  });
+function withSaved(fn) {
+  const job = savedQueue.then(async () => { S.saved = await fn(await readSaved()); return S.saved; });
   savedQueue = job.catch(() => {});
   return job;
+}
+async function changeSaved(fn) {
+  await withSaved(async (doc) => {
+    const before = copySaved(doc);
+    fn(doc);
+    stampSaved(before, doc);
+    await writeSaved(doc);
+    return doc;
+  });
+  syncSoon();
 }
 
 const savedItems = () => S.saved?.items || [];
@@ -650,13 +661,28 @@ function refreshSaved(focus) {
   if (focus) $(focus)?.focus({ preventScroll: true });
 }
 
-/* Modifica con "Annulla": tiene da parte la raccolta com'era */
+/* Modifica con "Annulla": rimette com'erano solo le voci toccate, il resto può essere cambiato nel frattempo */
 async function undoable(msg, fn) {
-  const before = JSON.parse(JSON.stringify(S.saved));
-  await changeSaved(fn);
+  let before;
+  await changeSaved((doc) => { before = copySaved(doc); fn(doc); });
+  const after = S.saved;
   refreshSaved();
   toast(msg, false, { label: 'Annulla', run: async () => {
-    await changeSaved((doc) => { doc.items = before.items; doc.families = before.families; });
+    await changeSaved((doc) => {
+      for (const list of ['families', 'items']) {
+        const old = keyed(before[list]);
+        const now = keyed(after[list]);
+        const touched = [...new Set([...old.keys(), ...now.keys()])]
+          .filter((id) => !old.has(id) || !now.has(id) || bare(old.get(id)) !== bare(now.get(id)));
+        for (const id of touched) {
+          const i = doc[list].findIndex((x) => x.id === id);
+          if (!old.has(id)) { if (i >= 0) doc[list].splice(i, 1); }
+          else if (i >= 0) doc[list][i] = old.get(id);
+          else doc[list].push(old.get(id));
+        }
+      }
+      doc.items.sort((a, b) => b.savedAt - a.savedAt);
+    });
     refreshSaved();
   } });
 }
@@ -676,7 +702,10 @@ async function toggleSave(id) {
   });
   if (MODE === 'static') navigator.storage?.persist?.().catch(() => {});   // chiede al browser di non cancellarla
   refreshSaved();
-  toast('Notizia salvata', false, { label: 'Vai alle salvate', run: () => { location.hash = '#/salvate'; } });
+  const link = cloudLink();
+  if (link && S.cloud.state === 'login' && cloudId(link.provider)) {
+    toast('Notizia salvata su questo dispositivo', false, { label: `Ricollega ${CLOUDS[link.provider].name}`, run: () => connectCloud(link.provider) });
+  } else toast('Notizia salvata', false, { label: 'Vai alle salvate', run: () => { location.hash = '#/salvate'; } });
 }
 
 const editSaved = (id, fn) => changeSaved((doc) => { const it = doc.items.find((x) => x.id === id); if (it) fn(it, doc); });
@@ -688,6 +717,314 @@ function addFamily(doc, name) {
   doc.families.push(f);
   return f;
 }
+
+/* ---- unione di più raccolte ----
+   Ogni notizia e famiglia porta l'ora dell'ultima modifica (m); le cancellazioni restano
+   annotate in gone/goneFamilies, altrimenti un altro dispositivo le farebbe ricomparire. */
+const SAVED_LISTS = [['items', 'gone'], ['families', 'goneFamilies']];
+const GONE_KEEP = 180 * 86400 * 1000;
+const keyed = (list) => new Map(list.map((x) => [x.id, x]));
+const bare = (x) => JSON.stringify({ ...x, m: 0 });
+const copySaved = (doc) => JSON.parse(JSON.stringify(doc));
+
+/* Annota cosa è cambiato rispetto a prima */
+function stampSaved(before, doc) {
+  const now = Date.now();
+  for (const [list, gone] of SAVED_LISTS) {
+    const old = keyed(before[list]);
+    for (const x of doc[list]) {
+      const o = old.get(x.id);
+      if (!o || bare(o) !== bare(x)) {
+        x.m = Math.max(now, (o?.m || 0) + 1, (doc[gone][x.id] || 0) + 1);
+        delete doc[gone][x.id];
+      }
+      old.delete(x.id);
+    }
+    old.forEach((o, id) => { doc[gone][id] = Math.max(now, o.m + 1); });
+  }
+}
+
+function mergeSaved(a, b) {
+  const out = { v: 2 };
+  for (const [list, gone] of SAVED_LISTS) {
+    const del = { ...a[gone] };
+    for (const [id, t] of Object.entries(b[gone])) del[id] = Math.max(del[id] || 0, t);
+    const map = keyed(a[list]);
+    for (const x of b[list]) {
+      const mine = map.get(x.id);
+      if (!mine || x.m > mine.m || (x.m === mine.m && bare(x) > bare(mine))) map.set(x.id, x);
+    }
+    out[list] = [...map.values()].filter((x) => x.m > (del[x.id] || 0)).map((x) => ({ ...x }));
+    out[list].forEach((x) => { delete del[x.id]; });
+    for (const id of Object.keys(del)) if (del[id] < Date.now() - GONE_KEEP) delete del[id];
+    out[gone] = del;
+  }
+  // la stessa famiglia creata su due dispositivi diventa una sola
+  const names = new Map();
+  for (const f of [...out.families].sort((x, y) => (x.id < y.id ? -1 : 1))) {
+    const first = names.get(normTxt(f.name));
+    if (!first) { names.set(normTxt(f.name), f); continue; }
+    out.items.forEach((i) => { if (i.family === f.id) { i.family = first.id; i.m += 1; } });
+    out.families = out.families.filter((x) => x.id !== f.id);
+    out.goneFamilies[f.id] = f.m + 1;
+  }
+  out.items.sort((x, y) => y.savedAt - x.savedAt);
+  return cleanSaved(out);
+}
+
+/* Stesso contenuto, qualunque sia l'ordine */
+function sameSaved(a, b) {
+  const flat = (d) => JSON.stringify(SAVED_LISTS.map(([list, gone]) => [
+    d[list].map((x) => JSON.stringify(Object.entries(x).sort((p, q) => (p[0] < q[0] ? -1 : 1)))).sort(),
+    Object.entries(d[gone]).sort((p, q) => (p[0] < q[0] ? -1 : 1))]));
+  return flat(a) === flat(b);
+}
+
+/* ---- cloud: OneDrive o Google Drive ----
+   Il Notiziario parla direttamente con il cloud di chi legge, senza server in mezzo, e vede solo
+   il proprio file. I codici delle app (pubblici) stanno in config.json, alla voce "cloud". */
+const CLOUD_FILE = 'notiziario-salvate.json';
+const MS_AUTH = 'https://login.microsoftonline.com/consumers/oauth2/v2.0';
+const MS_SCOPE = 'Files.ReadWrite.AppFolder offline_access';
+const G_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const G_API = 'https://www.googleapis.com';
+const MS_PATH = `https://graph.microsoft.com/v1.0/me/drive/special/approot:/${CLOUD_FILE}`;
+
+class CloudError extends Error {
+  constructor(kind, msg) { super(msg || kind); this.kind = kind; }   // login, offline, error
+}
+
+async function cloudFetch(url, token, init = {}) {
+  let r;
+  try { r = await fetch(url, { ...init, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...init.headers } }); } catch { throw new CloudError('offline'); }
+  if (r.ok || r.status === 404) return r;
+  if (r.status === 401) throw new CloudError('login');
+  const txt = await r.text().catch(() => '');
+  if (/serviceReadOnly|pending provisioning/i.test(txt)) throw new CloudError('error', 'OneDrive non apre la cartella del Notiziario: è un problema di Microsoft con i collegamenti nuovi. Riprova più tardi o passa a Google Drive.');
+  if (r.status === 507 || /quota/i.test(txt)) throw new CloudError('error', 'Il tuo spazio nel cloud è pieno.');
+  throw new CloudError('error', `Il cloud ha risposto con un errore (${r.status}). Riprova più tardi.`);
+}
+const mustBeOk = (r) => { if (!r.ok) throw new CloudError('error', `Il cloud ha risposto con un errore (${r.status}). Riprova più tardi.`); return r; };
+
+const CLOUDS = {
+  microsoft: {
+    name: 'OneDrive',
+    where: `nella cartella App del tuo OneDrive, file ${CLOUD_FILE}`,
+    authURL: (id, redirect, state, challenge, again) => `${MS_AUTH}/authorize?` + new URLSearchParams({
+      client_id: id, response_type: 'code', redirect_uri: redirect, response_mode: 'fragment', scope: MS_SCOPE, state,
+      code_challenge: challenge, code_challenge_method: 'S256', ...(again ? {} : { prompt: 'select_account' }),
+    }),
+    async pull(token) {
+      const r = await cloudFetch(MS_PATH, token);
+      if (r.status === 404) return null;
+      const url = (await r.json())['@microsoft.graph.downloadUrl'];   // /content non è permesso dal browser
+      return mustBeOk(await cloudFetch(url, null, { cache: 'no-store' })).text();
+    },
+    async push(token, body) {
+      mustBeOk(await cloudFetch(`${MS_PATH}:/content`, token, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body }));
+    },
+  },
+  google: {
+    name: 'Google Drive',
+    where: `nel tuo Google Drive, file ${CLOUD_FILE}`,
+    authURL: (id, redirect, state, challenge, again) => 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+      client_id: id, response_type: 'token', redirect_uri: redirect, scope: G_SCOPE, state, ...(again ? {} : { prompt: 'select_account' }),
+    }),
+    async find(token) {
+      const q = new URLSearchParams({ q: `name='${CLOUD_FILE}' and trashed=false`, orderBy: 'createdTime', fields: 'files(id)' });
+      return (await mustBeOk(await cloudFetch(`${G_API}/drive/v3/files?${q}`, token, { cache: 'no-store' })).json()).files?.[0]?.id;
+    },
+    async pull(token) {
+      const id = await this.find(token);
+      return id ? mustBeOk(await cloudFetch(`${G_API}/drive/v3/files/${encodeURIComponent(id)}?alt=media`, token, { cache: 'no-store' })).text() : null;
+    },
+    async push(token, body) {
+      const id = await this.find(token);
+      if (id) {
+        mustBeOk(await cloudFetch(`${G_API}/upload/drive/v3/files/${encodeURIComponent(id)}?uploadType=media`, token, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body }));
+        return;
+      }
+      const cut = 'notiziario-' + Math.random().toString(36).slice(2);
+      const part = (json) => `--${cut}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${json}\r\n`;
+      mustBeOk(await cloudFetch(`${G_API}/upload/drive/v3/files?uploadType=multipart`, token, {
+        method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${cut}` },
+        body: `${part(JSON.stringify({ name: CLOUD_FILE, mimeType: 'application/json' }))}${part(body)}--${cut}--`,
+      }));
+    },
+  },
+};
+
+const cloudId = (p) => String(S.config?.cloud?.[p] || '').trim();
+const cloudLink = () => { const c = lsGet('cloud', null); return CLOUDS[c?.provider] ? c : null; };
+/* Aggiorna il collegamento solo se nel frattempo non è stato cambiato o tolto */
+function patchCloud(provider, data) {
+  const c = cloudLink();
+  if (c?.provider === provider) lsSet('cloud', { ...c, ...data });
+}
+const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const randomKey = () => b64url(crypto.getRandomValues(new Uint8Array(32)));
+function redirectURL() {
+  if (location.hostname === '127.0.0.1') return `http://localhost:${location.port}/accesso.html`;
+  return new URL('accesso.html', location.href.split(/[?#]/)[0]).href;
+}
+
+async function connectCloud(provider) {
+  const win = window.open('', '_blank', 'popup,width=520,height=680');   // subito, o il browser la blocca
+  const state = randomKey() + (location.hostname === '127.0.0.1' ? '.ip' : '');
+  const verifier = randomKey();
+  const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  const redirect = redirectURL();
+  lsSet('accessoAtteso', { state, verifier, provider, redirect, t: Date.now() });
+  const url = CLOUDS[provider].authURL(cloudId(provider), redirect, state, challenge, cloudLink()?.provider === provider);
+  if (win) win.location.replace(url); else location.assign(url);
+}
+
+async function msToken(body) {
+  let r;
+  try { r = await fetch(`${MS_AUTH}/token`, { method: 'POST', body: new URLSearchParams({ client_id: cloudId('microsoft'), scope: MS_SCOPE, ...body }) }); } catch { throw new CloudError('offline'); }
+  if (r.status >= 500) throw new CloudError('error', 'Microsoft non risponde. Riprova più tardi.');
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.access_token) throw new CloudError('login');
+  return { token: j.access_token, exp: Date.now() + (j.expires_in - 60) * 1000, refresh: j.refresh_token || body.refresh_token || '' };
+}
+
+/* Raccoglie la risposta lasciata da accesso.html */
+async function finishAccess() {
+  const res = lsGet('accesso', null);
+  const wait = lsGet('accessoAtteso', null);
+  if (!res) return;
+  localStorage.removeItem(LS + 'accesso');
+  if (!wait || res.state !== wait.state || Date.now() - wait.t > 15 * 60 * 1000) return;
+  localStorage.removeItem(LS + 'accessoAtteso');
+  const C = CLOUDS[wait.provider];
+  if (res.error) {
+    toast(res.error === 'access_denied' ? `Accesso a ${C.name} annullato.` : `${C.name} non ha accettato l’accesso (${res.error}).`, true);
+    return;
+  }
+  let auth;
+  if (wait.provider === 'google') {
+    if (!res.access_token || !String(res.scope || '').split(' ').includes(G_SCOPE)) { toast('Google Drive non ha dato il permesso di salvare il file del Notiziario: riprova e lascia la spunta.', true); return; }
+    auth = { token: res.access_token, exp: Date.now() + (Number(res.expires_in) - 60) * 1000, refresh: '' };
+  } else auth = await msToken({ grant_type: 'authorization_code', code: res.code, redirect_uri: wait.redirect, code_verifier: wait.verifier });
+  const old = cloudLink();
+  lsSet('cloud', { provider: wait.provider, lastSync: old?.provider === wait.provider ? old.lastSync : 0, ...auth });
+  if (await syncCloud()) toast(`${C.name} collegato: le notizie salvate sono al sicuro.`);
+}
+
+async function cloudToken(c) {
+  if (c.token && c.exp > Date.now()) return c.token;
+  if (c.provider !== 'microsoft' || !c.refresh) throw new CloudError('login');
+  const auth = await msToken({ grant_type: 'refresh_token', refresh_token: c.refresh });
+  patchCloud(c.provider, auth);
+  return auth.token;
+}
+
+/* Legge dal cloud, unisce, riscrive. Restituisce true se tutto è allineato */
+let syncRun = null;
+let syncAgain = false;
+let syncTimer;
+function syncCloud() {
+  if (syncRun) { syncAgain = true; return syncRun; }
+  syncRun = (async () => {
+    let ok;
+    do { syncAgain = false; ok = await syncOnce(); } while (syncAgain && ok);
+    return ok;
+  })().finally(() => { syncRun = null; });
+  return syncRun;
+}
+const syncSoon = () => { if (cloudLink()) { clearTimeout(syncTimer); syncTimer = setTimeout(syncCloud, 1200); } };
+
+async function syncOnce() {
+  const c = cloudLink();
+  if (!c || !S.config) return false;
+  const C = CLOUDS[c.provider];
+  setCloud('sync');
+  try {
+    const token = await cloudToken(c);
+    const txt = await C.pull(token);
+    let remote = null;
+    if (txt !== null) {
+      try { remote = JSON.parse(txt); } catch { remote = null; }
+      // meglio fermarsi che sovrascrivere un file che non si capisce
+      if (!Array.isArray(remote?.items)) throw new CloudError('error', `Il file ${CLOUD_FILE} nel cloud è rovinato: rinominalo o eliminalo, poi sincronizza di nuovo.`);
+      remote = cleanSaved(remote);
+    }
+    let changed = false;
+    const merged = await withSaved(async (local) => {
+      const doc = remote ? mergeSaved(local, remote) : local;
+      changed = !sameSaved(doc, local);
+      if (changed) await writeSaved(doc);
+      return doc;
+    });
+    if (!remote || !sameSaved(merged, remote)) await C.push(token, JSON.stringify(merged));
+    patchCloud(c.provider, { lastSync: Date.now() });
+    if (changed) { if (typingInSaved()) syncSaved(); else refreshSaved(); }
+    setCloud('ok');
+    return true;
+  } catch (e) {
+    if (e.kind === 'login') patchCloud(c.provider, { token: '', exp: 0, refresh: c.exp > Date.now() ? c.refresh : '' });
+    setCloud(e.kind || 'error', e.message);
+    return false;
+  }
+}
+
+/* Riga di stato in cima alle salvate */
+function setCloud(state, msg = '') {
+  S.cloud = { state, msg };
+  const bar = $('#cloudBar');
+  if (!bar) return;
+  const had = bar.contains(document.activeElement);
+  bar.outerHTML = cloudHTML();
+  if (had) $('#cloudBar button:not([disabled])')?.focus({ preventScroll: true });
+}
+
+function cloudHTML() {
+  const c = cloudLink();
+  const btn = (p, label, ghost) => `<button type="button" class="btn${ghost ? ' ghost' : ''}" data-cloud="${p}" ${cloudId(p) ? '' : 'disabled'}>${label}</button>`;
+  if (!c) {
+    const off = Object.keys(CLOUDS).filter((p) => !cloudId(p)).map((p) => CLOUDS[p].name);
+    return `<div class="panel cloud" id="cloudBar"><h2>Conserva le notizie nel tuo cloud</h2>
+      <p>Scegli dove tenerle: le ritrovi uguali su telefono e PC. Il Notiziario usa solo il proprio file e non vede gli altri tuoi documenti. Finché non scegli, restano su questo dispositivo.</p>
+      <div class="form-actions">${btn('microsoft', 'Collega OneDrive')}${btn('google', 'Collega Google Drive')}</div>
+      ${off.length ? `<p class="cloud-note">${off.join(' e ')}: collegamento ancora da attivare.</p>` : ''}</div>`;
+  }
+  const C = CLOUDS[c.provider];
+  const other = c.provider === 'google' ? 'microsoft' : 'google';
+  const { state, msg } = S.cloud;
+  const at = c.lastSync ? new Date(c.lastSync) : null;
+  const when = at ? `${at.toDateString() === new Date().toDateString() ? 'alle' : `il ${at.toLocaleDateString('it-IT', { day: 'numeric', month: 'long' })} alle`} ${at.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}` : '';
+  const text = {
+    sync: 'Sincronizzo…',
+    login: `Accesso scaduto: le ultime modifiche sono su questo dispositivo. Ricollega ${C.name} per inviarle.`,
+    offline: 'Nessuna connessione: le modifiche restano qui e partono appena torna la rete.',
+    error: msg,
+  }[state] || (when ? `Sincronizzato ${when}, ${C.where}.` : 'In attesa della prima sincronizzazione.');
+  return `<div class="panel cloud linked${['login', 'error'].includes(state) ? ' warn' : ''}" id="cloudBar">
+    <p role="status"><strong>${C.name}</strong> ${esc(text)}</p>
+    <div class="form-actions">${state === 'login' ? btn(c.provider, `Ricollega ${C.name}`) : `<button type="button" class="btn ghost" data-cloud-sync ${state === 'sync' ? 'disabled' : ''}>Sincronizza ora</button>`}
+      ${cloudId(other) ? btn(other, `Passa a ${CLOUDS[other].name}`, true) : ''}
+      <button type="button" class="btn ghost" data-cloud-off>Scollega</button></div></div>`;
+}
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('#cloudBar button');
+  if (!t) return;
+  if (t.dataset.cloud) attempt(() => connectCloud(t.dataset.cloud));
+  else if (t.hasAttribute('data-cloud-sync')) syncCloud();
+  else if (t.hasAttribute('data-cloud-off')) {
+    const { name } = CLOUDS[cloudLink().provider];
+    localStorage.removeItem(LS + 'cloud');
+    setCloud('');
+    toast(`${name} scollegato: le notizie restano qui e nel file del cloud.`);
+  }
+});
+window.addEventListener('storage', (e) => {
+  if (e.key === LS + 'accesso' && e.newValue) attempt(finishAccess);
+});
+window.addEventListener('online', syncSoon);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && Date.now() - (cloudLink()?.lastSync || 0) > 60000) syncSoon();
+});
 
 /* ---- pagina ---- */
 const SAVED_VIEWS = [['famiglia', 'Famiglia'], ['tema', 'Tema'], ['tag', 'Tag'], ['data', 'Data']];
@@ -775,13 +1112,12 @@ function renderSaved() {
   }
   const all = savedItems();
   const tags = allTags();
-  const where = MODE === 'server' ? 'La raccolta è salvata su questo PC, nel file salvate.json.' : 'La raccolta è salvata in questo browser e la vedi solo tu.';
-  const move = `<div class="panel"><h2>Copia e trasferimento</h2>
-    <p>${where} Per portarla su un altro dispositivo, o tenerne una copia, esportala e poi importa il file sull’altro: le notizie si aggiungono a quelle già presenti.</p>
+  const move = `<div class="panel"><h2>Copia di sicurezza</h2>
+    <p>Esporta la raccolta in un file da conservare dove vuoi. Se importi un file, le sue notizie si aggiungono a quelle già presenti.</p>
     <div class="form-actions">${all.length ? '<button type="button" class="btn ghost" data-saved-export>Esporta</button>' : ''}
       <label class="btn ghost file-btn">Importa<input class="sr" type="file" accept="application/json,.json" data-saved-import></label></div></div>`;
   if (!all.length) {
-    return `<div class="panel"><h2>Nessuna notizia salvata</h2>
+    return `${cloudHTML()}<div class="panel"><h2>Nessuna notizia salvata</h2>
       <p>Tocca il segnalibro in alto a destra di una notizia: la ritrovi qui, da leggere con calma, anche quando non è più negli elenchi.</p>
       <div class="form-actions"><a class="btn" href="#/" style="text-decoration:none">Vai alla prima pagina</a></div></div>${move}`;
   }
@@ -794,7 +1130,7 @@ function renderSaved() {
   const shown = pool.filter((i) => S.savedRead === 'tutte' || (S.savedRead === 'lette') === i.read);
   const readChip = (id, label, n) => `<button type="button" class="chip" data-saved-read="${id}" aria-pressed="${S.savedRead === id}">${label} (${n})</button>`;
 
-  let h = `<datalist id="tagList">${tags.map(([t]) => `<option value="${esc(t)}"></option>`).join('')}</datalist>
+  let h = `${cloudHTML()}<datalist id="tagList">${tags.map(([t]) => `<option value="${esc(t)}"></option>`).join('')}</datalist>
     <div class="saved-bar"><span id="groupBy">Raggruppa per</span>
       <div class="seg" role="group" aria-labelledby="groupBy">${SAVED_VIEWS.map(([id, label]) =>
         `<button type="button" data-saved-view="${id}" aria-pressed="${id === view}">${label}</button>`).join('')}</div></div>

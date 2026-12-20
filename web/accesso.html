@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <title>Accesso al cloud – Notiziario</title>
+  <style>body { font: 17px/1.5 system-ui, sans-serif; margin: 15vh 24px; text-align: center; color-scheme: light dark; }</style>
+</head>
+<body>
+  <p>Accesso completato. Torno al Notiziario…</p>
+  <script>
+    /* Google e Microsoft rimandano qui dopo l'accesso. La risposta passa al Notiziario,
+       che la accetta solo se è quella che ha chiesto lui (parametro "state"). */
+    (function () {
+      var p = new URLSearchParams(location.hash.slice(1) || location.search.slice(1));
+      // sul PC il Notiziario si apre su 127.0.0.1, ma l'indirizzo registrato è localhost
+      if (/\.ip$/.test(p.get('state') || '') && location.hostname === 'localhost') {
+        location.replace('http://127.0.0.1:' + location.port + location.pathname + '#' + p.toString());
+        return;
+      }
+      var res = {};
+      ['state', 'code', 'access_token', 'expires_in', 'scope', 'error'].forEach(function (k) { if (p.get(k)) res[k] = p.get(k); });
+      history.replaceState(null, '', location.pathname);
+      if (res.state) localStorage.setItem('notiziario.accesso', JSON.stringify(res));
+      window.close();
+      setTimeout(function () { location.replace('./#/salvate'); }, 400);   // se la finestra non si può chiudere
+    })();
+  </script>
+</body>
+</html>

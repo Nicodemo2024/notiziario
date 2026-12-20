@@ -1192,7 +1192,7 @@ class Handler(SimpleHTTPRequestHandler):
             if not isinstance(data.get("items"), list) or not isinstance(data.get("families"), list):
                 return self.fail("Raccolta di notizie salvate non valida.")
             try:
-                save_saved({"v": 1, "items": data["items"], "families": data["families"]})
+                save_saved({k: data[k] for k in ("v", "items", "families", "gone", "goneFamilies") if k in data})
             except OSError:
                 return self.fail("Non riesco a scrivere il file salvate.json. Riprova fra poco.", 500)
             return self.send_json({"ok": True})
@@ -1419,6 +1419,7 @@ def build_static(outdir, public):
         json.dump({
             "sources": [s for s in cfg["sources"] if s.get("enabled", True)],
             "customThemes": shared_themes,
+            "cloud": cfg.get("cloud") or {},   # codici pubblici delle app Google e Microsoft
             "public": public,
             "repo": os.environ.get("GITHUB_REPOSITORY", ""),
         }, f, ensure_ascii=False)

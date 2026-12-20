@@ -628,6 +628,13 @@ body::before {
 .mini .save { position: static; grid-column: 2; grid-row: 1 / span 2; background: none; }
 .mini .save:hover { background: color-mix(in srgb, var(--ink) 9%, transparent); }
 
+.cloud .btn[disabled] { cursor: not-allowed; }
+.cloud .cloud-note { margin: 12px 0 0; font-size: .88rem; }
+.cloud.linked { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; max-width: 980px; padding: 12px 18px; }
+.cloud.linked > p { flex: 1 1 300px; margin: 0; max-width: none; font-size: .93rem; }
+.cloud.linked strong { color: var(--ink); margin-right: 6px; }
+.cloud.linked .btn { padding: 6px 13px; font-size: .86rem; }
+.cloud.warn { border-left: 5px solid #C2410C; }
 .saved-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 18px; font-size: .92rem; color: var(--muted); }
 .saved-bar .seg { color: var(--ink); }
 .saved-group { margin: 0 0 30px; }
