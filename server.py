@@ -31,6 +31,7 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(BASE, "web")
 CONFIG_PATH = os.path.join(BASE, "config.json")       # stato personale (non pubblicato)
 EXTRA_SOURCES_PATH = os.path.join(BASE, "fonti.json")  # fonti aggiuntive condivise (pubblicate)
+SAVED_PATH = os.path.join(BASE, "salvate.json")        # notizie salvate per dopo: personali, mai pubblicate
 PORT = int(os.environ.get("NEWS_PORT", "8765"))
 CACHE_TTL = 600            # secondi prima di riscaricare i feed
 MAX_AGE_DAYS = 10          # notizie più vecchie vengono scartate
@@ -701,6 +702,26 @@ def save_config(cfg):
         os.replace(tmp, CONFIG_PATH)
 
 
+SAVED_LOCK = threading.Lock()
+
+
+def load_saved():
+    """Un file illeggibile da' errore: se sembrasse vuoto, il salvataggio dopo lo cancellerebbe."""
+    with SAVED_LOCK:
+        if not os.path.exists(SAVED_PATH):
+            return {"v": 1, "items": [], "families": []}
+        with open(SAVED_PATH, encoding="utf-8") as f:
+            return json.load(f)
+
+
+def save_saved(doc):
+    with SAVED_LOCK:
+        tmp = SAVED_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(doc, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, SAVED_PATH)
+
+
 # --------------------------------------------------------------------------
 # Costruzione del notiziario
 # --------------------------------------------------------------------------
@@ -1155,12 +1176,27 @@ class Handler(SimpleHTTPRequestHandler):
         if p.path == "/api/config":
             self.send_json(load_config())
             return
+        if p.path == "/api/saved":
+            try:
+                self.send_json(load_saved())
+            except (OSError, ValueError):
+                self.fail("Il file salvate.json non si legge: potrebbe essere rovinato o occupato da OneDrive.", 500)
+            return
         super().do_GET()
 
     # ---- POST ----
     def do_POST(self):
         parts = self.parts()
         data = self.body()
+        if parts == ["api", "saved"]:
+            if not isinstance(data.get("items"), list) or not isinstance(data.get("families"), list):
+                return self.fail("Raccolta di notizie salvate non valida.")
+            try:
+                save_saved({"v": 1, "items": data["items"], "families": data["families"]})
+            except OSError:
+                return self.fail("Non riesco a scrivere il file salvate.json. Riprova fra poco.", 500)
+            return self.send_json({"ok": True})
+
         cfg = load_config()
 
         if parts == ["api", "sources"]:

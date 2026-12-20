@@ -13,6 +13,7 @@ const S = {
   news: null, config: null, error: null, loading: false,
   scope: 'entrambe', q: '', src: 'tutte', limit: PAGE,
   byId: null, rendered: new Map(), tickerGen: null,
+  saved: null, savedError: null, savedRead: 'tutte', savedTag: '', newFamilyFor: null, manageOpen: false,
 };
 
 /* ---------------- dati ---------------- */
@@ -83,6 +84,9 @@ async function load(refresh = false) {
   setStatus();
   try {
     if (!MODE) MODE = await detectMode();
+    // le salvate si aprono anche se le notizie del giorno non arrivano
+    try { S.saved = await savedQueue.then(readSaved); S.savedError = null; } catch (e) { S.savedError = e.message; }
+    if (route()[0] === 'salvate' && !S.news) renderMain();
     if (MODE === 'server') {
       const [news, config] = await Promise.all([
         api('/api/news' + (refresh ? '?refresh=1' : '')),
@@ -283,14 +287,14 @@ function clusterHTML(c, isLead) {
         ${cover}
         <div class="meta" style="margin-top:10px">${c.themes.map(tagHTML).join('')}</div>
         ${list}
-      </div></article>`;
+      </div>${saveBtn(L)}</article>`;
   }
-  return `<article class="story" style="--c:${color}"><h3>${artLink(L)}</h3>${cover}${list}</article>`;
+  return `<article class="story" style="--c:${color}"><h3>${artLink(L)}</h3>${cover}${list}${saveBtn(L)}</article>`;
 }
 
 function miniHTML(it) {
   return `<li>${artLink(it)}
-    <span class="meta"><span class="src">${esc(it.outlet || it.sourceName)}</span><span>${ago(it.ts)}</span>${origLink(it)}</span></li>`;
+    <span class="meta"><span class="src">${esc(it.outlet || it.sourceName)}</span><span>${ago(it.ts)}</span>${origLink(it)}</span>${saveBtn(it)}</li>`;
 }
 
 function cardHTML(it, customId) {
@@ -301,8 +305,8 @@ function cardHTML(it, customId) {
   if (customId && it.pinned) {
     action = `<button class="btn ghost" type="button" data-unpin="${esc(it.id)}" data-theme="${esc(customId)}">Rimuovi dal tema</button>`;
   } else if (customs.length) {
-    action = `<label><span class="sr">Salva in un tuo tema</span>
-      <select data-pin="${esc(it.id)}"><option value="">Salva in un tema…</option>
+    action = `<label><span class="sr">Aggiungi a un tuo tema</span>
+      <select data-pin="${esc(it.id)}"><option value="">Aggiungi a un tema…</option>
       ${customs.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select></label>`;
   }
   const img = it.image
@@ -319,10 +323,11 @@ function cardHTML(it, customId) {
         <span>${ago(it.ts)}</span><span>${SCOPE[it.scope] || ''}</span>
         ${(it.themes || []).map(tagHTML).join('')}
         ${origLink(it)}
-        ${it.pinned ? '<span>Salvata da te</span>' : ''}
+        ${it.pinned ? '<span>Aggiunta da te</span>' : ''}
       </div>
     </div>
     <div class="actions">${action}</div>
+    ${saveBtn(it)}
   </article>`;
 }
 
@@ -412,7 +417,7 @@ function renderTheme(id) {
     if (t.keywords?.length) parts.push('parole chiave: ' + t.keywords.join(', '));
     if (t.sources?.length) parts.push('solo da: ' + t.sources.map(sourceName).join(', '));
     if (t.scope && t.scope !== 'tutte') parts.push('ambito ' + SCOPE[t.scope].toLowerCase());
-    h += `<div class="section-head"><p>${t.shared ? 'Tema proposto dal sito: raccoglie' : 'Il tuo tema raccoglie'} ${esc(parts.join('; ') || 'solo le notizie salvate a mano')}.</p>
+    h += `<div class="section-head"><p>${t.shared ? 'Tema proposto dal sito: raccoglie' : 'Il tuo tema raccoglie'} ${esc(parts.join('; ') || 'solo le notizie aggiunte a mano')}.</p>
       <a class="btn ghost" href="#/temi/${esc(t.id)}/modifica">Modifica il tema</a></div>`;
   }
   return h + renderList(themeItems(id), isCustom(t) ? t.id : null);
@@ -496,7 +501,7 @@ function renderEditor(id) {
   const colors = PALETTE.map((c, i) =>
     `<label style="--c:${c}"><input type="radio" name="color" value="${c}" ${c === d.color ? 'checked' : ''} aria-label="Colore ${i + 1}"></label>`).join('');
   return `<div class="panel">
-    <p>Un tema tuo unisce i temi che scegli e le notizie che contengono le tue parole chiave. Puoi anche salvarci a mano singole notizie da qualsiasi elenco.${MODE === 'static' ? ' I tuoi temi restano salvati in questo browser.' : ''}</p>
+    <p>Un tema tuo unisce i temi che scegli e le notizie che contengono le tue parole chiave. Puoi anche aggiungerci a mano singole notizie da qualsiasi elenco.${MODE === 'static' ? ' I tuoi temi restano salvati in questo browser.' : ''}</p>
     <form class="form" id="themeForm" data-id="${esc(existing?.id || '')}">
       <div class="row">
         <label class="field">Nome del tema <input name="name" type="text" maxlength="40" value="${esc(d.name)}" placeholder="Spazio e universo"></label>
@@ -548,6 +553,415 @@ function updatePreview() {
   box.innerHTML = `<h3>${its.length} notizie entrano ora in questo tema</h3>
     <ul>${its.slice(0, 6).map((i) => `<li>${esc(i.title)} <span class="meta" style="display:inline">${esc(i.outlet || i.sourceName)}</span></li>`).join('')}</ul>`;
 }
+
+/* ---------------- notizie salvate ----------------
+   Raccolta personale: sul PC sta in salvate.json (fuori da GitHub), sul sito nel browser.
+   { items: [notizia + savedAt, family, tags, read], families: [{ id, name, color }] } */
+const SAVED_KEYS = ['id', 'title', 'link', 'summary', 'image', 'ts', 'source', 'sourceName', 'outlet', 'themes', 'scope', 'lang', 'titleOriginal'];
+const SAVE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="bm" d="M6.5 3.5h11a1.5 1.5 0 0 1 1.5 1.5v15.5l-7-4.6-7 4.6V5a1.5 1.5 0 0 1 1.5-1.5z"/><path class="ck" d="M8.6 9.6l2.5 2.5 4.4-4.7"/></svg>';
+const isHttp = (u) => /^https?:\/\//i.test(u || '');
+const cleanTag = (s) => String(s || '').replace(/[#,]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30);
+const cleanFamily = (s) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+
+/* Controlla la raccolta letta da file o dal browser: un file importato può contenere qualsiasi cosa */
+function cleanSaved(doc) {
+  const families = [];
+  for (const f of Array.isArray(doc?.families) ? doc.families : []) {
+    const name = cleanFamily(f?.name);
+    if (!name || !f.id || families.some((x) => x.id === String(f.id))) continue;
+    families.push({ id: String(f.id), name, color: /^#[0-9a-f]{6}$/i.test(f.color) ? f.color : PALETTE[families.length % PALETTE.length] });
+  }
+  const items = [];
+  const seen = new Set();
+  for (const raw of Array.isArray(doc?.items) ? doc.items : []) {
+    if (!raw?.id || !raw.title || !isHttp(raw.link) || seen.has(String(raw.id))) continue;
+    const it = {};
+    SAVED_KEYS.forEach((k) => { if (raw[k] !== undefined && raw[k] !== null) it[k] = raw[k]; });
+    it.id = String(raw.id);
+    seen.add(it.id);
+    if (!isHttp(it.image)) delete it.image;
+    it.themes = (Array.isArray(raw.themes) ? raw.themes : []).filter((t) => typeof t === 'string');
+    it.savedAt = Number(raw.savedAt) || 0;
+    it.family = families.some((f) => f.id === raw.family) ? raw.family : '';
+    it.tags = [...new Set((Array.isArray(raw.tags) ? raw.tags : []).map(cleanTag).filter(Boolean))];
+    it.read = !!raw.read;
+    items.push(it);
+  }
+  return { v: 1, items, families };
+}
+
+async function readSaved() {
+  return cleanSaved(MODE === 'server' ? await api('/api/saved') : lsGet('salvate', {}));
+}
+async function writeSaved(doc) {
+  if (MODE === 'server') { await api('/api/saved', { method: 'POST', body: doc }); return; }
+  try { lsSet('salvate', doc); } catch {
+    throw new Error('Non riesco a salvare: la memoria di questo browser è piena o bloccata.');
+  }
+}
+
+/* Ogni modifica rilegge la raccolta, così due schede aperte non si cancellano le notizie a vicenda */
+let savedQueue = Promise.resolve();
+function changeSaved(fn) {
+  const job = savedQueue.then(async () => {
+    const doc = await readSaved();
+    const out = fn(doc);
+    await writeSaved(doc);
+    S.saved = doc;
+    return out;
+  });
+  savedQueue = job.catch(() => {});
+  return job;
+}
+
+const savedItems = () => S.saved?.items || [];
+const families = () => S.saved?.families || [];
+const familyById = (id) => families().find((f) => f.id === id);
+const allTags = () => {
+  const n = new Map();
+  savedItems().forEach((i) => i.tags.forEach((t) => n.set(t, (n.get(t) || 0) + 1)));
+  return [...n].sort((a, b) => a[0].localeCompare(b[0], 'it'));
+};
+/* "Nasa" e "nasa" sono lo stesso tag: vale la forma già usata */
+const sameTag = (a, b) => normTxt(a) === normTxt(b);
+
+function saveBtn(it) {
+  S.rendered.set(it.id, it);
+  const on = savedItems().some((x) => x.id === it.id);
+  return `<button type="button" class="save" data-save="${esc(it.id)}" aria-pressed="${on}" aria-label="Salva per dopo: ${esc(it.title)}" title="${on ? 'Togli dalle salvate' : 'Salva per dopo'}">${SAVE_ICON}</button>`;
+}
+
+/* Aggiorna segnalibri e contatori senza ridisegnare la pagina */
+function syncSaved() {
+  const ids = new Set(savedItems().map((i) => i.id));
+  document.querySelectorAll('[data-save]').forEach((b) => {
+    const on = ids.has(b.dataset.save);
+    b.setAttribute('aria-pressed', String(on));
+    b.title = on ? 'Togli dalle salvate' : 'Salva per dopo';
+  });
+  document.querySelectorAll('[data-saved-count]').forEach((c) => { c.textContent = ids.size || ''; });
+}
+
+/* Ridisegna la pagina Salvate e rimette il cursore dov'era */
+function refreshSaved(focus) {
+  syncSaved();
+  if (route()[0] !== 'salvate') return;
+  renderMain();
+  if (focus) $(focus)?.focus({ preventScroll: true });
+}
+
+/* Modifica con "Annulla": tiene da parte la raccolta com'era */
+async function undoable(msg, fn) {
+  const before = JSON.parse(JSON.stringify(S.saved));
+  await changeSaved(fn);
+  refreshSaved();
+  toast(msg, false, { label: 'Annulla', run: async () => {
+    await changeSaved((doc) => { doc.items = before.items; doc.families = before.families; });
+    refreshSaved();
+  } });
+}
+
+async function toggleSave(id) {
+  if (savedItems().some((x) => x.id === id)) {
+    await undoable('Notizia tolta dalle salvate', (doc) => { doc.items = doc.items.filter((x) => x.id !== id); });
+    return;
+  }
+  const item = S.rendered.get(id);
+  if (!item) return;
+  await changeSaved((doc) => {
+    if (doc.items.some((x) => x.id === id)) return;
+    const keep = { savedAt: Math.floor(Date.now() / 1000), family: '', tags: [], read: false };
+    SAVED_KEYS.forEach((k) => { if (item[k] !== undefined && item[k] !== null) keep[k] = item[k]; });
+    doc.items.unshift(keep);
+  });
+  if (MODE === 'static') navigator.storage?.persist?.().catch(() => {});   // chiede al browser di non cancellarla
+  refreshSaved();
+  toast('Notizia salvata', false, { label: 'Vai alle salvate', run: () => { location.hash = '#/salvate'; } });
+}
+
+const editSaved = (id, fn) => changeSaved((doc) => { const it = doc.items.find((x) => x.id === id); if (it) fn(it, doc); });
+
+function addFamily(doc, name) {
+  const old = doc.families.find((f) => normTxt(f.name) === normTxt(name));
+  if (old) return old;
+  const f = { id: 'f-' + Math.random().toString(36).slice(2, 9), name, color: PALETTE[doc.families.length % PALETTE.length] };
+  doc.families.push(f);
+  return f;
+}
+
+/* ---- pagina ---- */
+const SAVED_VIEWS = [['famiglia', 'Famiglia'], ['tema', 'Tema'], ['tag', 'Tag'], ['data', 'Data']];
+const savedView = () => { const v = lsGet('savedView', 'famiglia'); return SAVED_VIEWS.some(([id]) => id === v) ? v : 'famiglia'; };
+
+function savedDay(ts) {
+  const day = new Date(); day.setHours(0, 0, 0, 0);
+  const d = day.getTime() / 1000;
+  if (ts >= d) return 'Oggi';
+  if (ts >= d - 86400) return 'Ieri';
+  if (ts >= d - 6 * 86400) return 'Ultimi 7 giorni';
+  return 'Meno recenti';
+}
+
+function savedGroups(items, view, showEmpty) {
+  if (view === 'famiglia') {
+    const groups = [{ name: 'Da organizzare', items: items.filter((i) => !i.family) },
+      ...families().map((f) => ({ name: f.name, color: f.color, family: true, items: items.filter((i) => i.family === f.id) }))];
+    return groups.filter((g) => g.items.length || (g.family && showEmpty));
+  }
+  const map = new Map();
+  const put = (key, name, color, it) => {
+    if (!map.has(key)) map.set(key, { name, color, items: [] });
+    map.get(key).items.push(it);
+  };
+  if (view === 'tag') {
+    for (const it of items) for (const t of it.tags) put(t, `#${t}`, null, it);
+    const groups = [...map.values()].sort((a, b) => a.name.localeCompare(b.name, 'it'));
+    const none = items.filter((i) => !i.tags.length);
+    if (none.length) groups.push({ name: 'Senza tag', items: none });
+    return groups;
+  }
+  for (const it of items) {
+    if (view === 'data') put(savedDay(it.savedAt), savedDay(it.savedAt), null, it);
+    else {
+      const t = themeById(it.themes[0]);
+      put(t?.id || 'altro', t?.name || 'Altri argomenti', t?.color, it);
+    }
+  }
+  return [...map.values()];
+}
+
+function savedCardHTML(it) {
+  const f = familyById(it.family);
+  const id = esc(it.id);
+  const img = it.image
+    ? `<a class="thumb" href="${esc(artURL(it))}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="${esc(it.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('.card').classList.remove('has-img');this.parentNode.remove()"></a>`
+    : '';
+  const family = S.newFamilyFor === it.id
+    ? `<form class="inline-form" data-new-family="${id}"><label><span class="sr">Nome della nuova famiglia</span>
+        <input name="name" type="text" maxlength="40" placeholder="Nome della famiglia" autocomplete="off"></label>
+        <button class="btn" type="submit">Crea</button><button class="btn ghost" type="button" data-family-cancel>Annulla</button></form>`
+    : `<label class="fam-pick"><span>Famiglia</span><select data-family-for="${id}">
+        <option value="">Da organizzare</option>
+        ${families().map((x) => `<option value="${esc(x.id)}" ${x.id === it.family ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}
+        <option value="+">Nuova famiglia…</option></select></label>`;
+  return `<article class="card saved-card${it.image ? ' has-img' : ''}${it.read ? ' is-read' : ''}" style="--c:${esc(f?.color || themeColor(it.themes[0]))}">
+    ${img}
+    <div>
+      <h3>${artLink(it)}</h3>
+      ${it.summary ? `<p class="sum">${esc(it.summary)}</p>` : ''}
+      <div class="meta">
+        <span class="src">${esc(it.outlet || it.sourceName)}</span><span>${ago(it.ts)}</span>
+        ${it.themes.map(tagHTML).join('')}${origLink(it)}
+      </div>
+    </div>
+    <div class="organize">
+      ${family}
+      <div class="tags">
+        ${it.tags.map((t) => `<span class="utag">#${esc(t)}<button type="button" data-untag="${id}" data-tag="${esc(t)}" aria-label="Togli il tag ${esc(t)}">×</button></span>`).join('')}
+        <form class="inline-form" data-add-tag="${id}"><label><span class="sr">Aggiungi un tag a: ${esc(it.title)}</span>
+          <input name="tag" type="text" list="tagList" maxlength="80" placeholder="Nuovo tag" autocomplete="off"></label>
+          <button class="btn ghost" type="submit">Aggiungi</button></form>
+      </div>
+      <button type="button" class="btn ghost" data-read="${id}">${it.read ? 'Segna da leggere' : 'Segna come letta'}</button>
+    </div>
+    ${saveBtn(it)}
+  </article>`;
+}
+
+function renderSaved() {
+  if (!S.saved) {
+    return S.savedError ? `<div class="error-box"><p><strong>Non riesco ad aprire le notizie salvate.</strong></p><p>${esc(S.savedError)}</p></div>`
+      : '<p class="loading">Apro le notizie salvate…</p>';
+  }
+  const all = savedItems();
+  const tags = allTags();
+  const where = MODE === 'server' ? 'La raccolta è salvata su questo PC, nel file salvate.json.' : 'La raccolta è salvata in questo browser e la vedi solo tu.';
+  const move = `<div class="panel"><h2>Copia e trasferimento</h2>
+    <p>${where} Per portarla su un altro dispositivo, o tenerne una copia, esportala e poi importa il file sull’altro: le notizie si aggiungono a quelle già presenti.</p>
+    <div class="form-actions">${all.length ? '<button type="button" class="btn ghost" data-saved-export>Esporta</button>' : ''}
+      <label class="btn ghost file-btn">Importa<input class="sr" type="file" accept="application/json,.json" data-saved-import></label></div></div>`;
+  if (!all.length) {
+    return `<div class="panel"><h2>Nessuna notizia salvata</h2>
+      <p>Tocca il segnalibro in alto a destra di una notizia: la ritrovi qui, da leggere con calma, anche quando non è più negli elenchi.</p>
+      <div class="form-actions"><a class="btn" href="#/" style="text-decoration:none">Vai alla prima pagina</a></div></div>${move}`;
+  }
+  const view = savedView();
+  if (S.savedTag && !tags.some(([t]) => t === S.savedTag)) S.savedTag = '';
+  const q = normTxt(S.q);
+  const pool = scoped(all).filter((i) => (!S.savedTag || i.tags.includes(S.savedTag))
+    && (!q || normTxt(`${i.title} ${i.summary || ''} ${i.outlet || ''} ${i.titleOriginal || ''} ${i.tags.join(' ')} ${familyById(i.family)?.name || ''}`).includes(q)));
+  const unread = pool.filter((i) => !i.read).length;
+  const shown = pool.filter((i) => S.savedRead === 'tutte' || (S.savedRead === 'lette') === i.read);
+  const readChip = (id, label, n) => `<button type="button" class="chip" data-saved-read="${id}" aria-pressed="${S.savedRead === id}">${label} (${n})</button>`;
+
+  let h = `<datalist id="tagList">${tags.map(([t]) => `<option value="${esc(t)}"></option>`).join('')}</datalist>
+    <div class="saved-bar"><span id="groupBy">Raggruppa per</span>
+      <div class="seg" role="group" aria-labelledby="groupBy">${SAVED_VIEWS.map(([id, label]) =>
+        `<button type="button" data-saved-view="${id}" aria-pressed="${id === view}">${label}</button>`).join('')}</div></div>
+    <div class="filters" role="group" aria-label="Filtra le notizie salvate">
+      ${readChip('tutte', 'Tutte', pool.length)}${readChip('da-leggere', 'Da leggere', unread)}${readChip('lette', 'Lette', pool.length - unread)}
+      ${tags.map(([t, n]) => `<button type="button" class="chip" data-saved-tag="${esc(t)}" aria-pressed="${S.savedTag === t}">#${esc(t)} (${n})</button>`).join('')}
+    </div>
+    <details class="panel manage" ${S.manageOpen ? 'open' : ''}><summary>Famiglie e tag</summary>
+      <form class="inline-form" data-new-family=""><label class="field">Nuova famiglia
+        <input name="name" type="text" maxlength="40" placeholder="Viaggi, Lavoro, Ricette…" autocomplete="off"></label>
+        <button class="btn" type="submit">Crea</button></form>
+      ${families().length ? `<h3>Famiglie</h3><ul class="manage-list">${families().map((f) => `<li>
+        <input type="color" value="${esc(f.color)}" data-family-color="${esc(f.id)}" aria-label="Colore di ${esc(f.name)}">
+        <input type="text" maxlength="40" value="${esc(f.name)}" data-family-name="${esc(f.id)}" aria-label="Nome della famiglia ${esc(f.name)}">
+        <button type="button" class="btn danger" data-family-del="${esc(f.id)}" aria-label="Elimina la famiglia ${esc(f.name)}">Elimina</button></li>`).join('')}</ul>` : ''}
+      ${tags.length ? `<h3>Tag</h3><ul class="manage-list">${tags.map(([t]) => `<li>
+        <input type="text" maxlength="30" value="${esc(t)}" data-tag-name="${esc(t)}" aria-label="Nome del tag ${esc(t)}">
+        <button type="button" class="btn danger" data-tag-del="${esc(t)}" aria-label="Elimina il tag ${esc(t)}">Elimina</button></li>`).join('')}</ul>` : ''}
+    </details>`;
+  if (!shown.length) {
+    h += `<p class="empty">Nessuna notizia salvata corrisponde ai filtri scelti.${S.scope !== 'entrambe' ? ' Prova a selezionare “Entrambe” in alto.' : ''}</p>`;
+  }
+  const plain = S.savedRead === 'tutte' && !S.savedTag && !q && S.scope === 'entrambe';
+  for (const g of shown.length ? savedGroups(shown, view, plain) : []) {
+    h += `<section class="saved-group"><h2>${g.color ? `<span class="swatch" style="--c:${esc(g.color)}"></span>` : ''}${esc(g.name)} <span class="count">${g.items.length}</span></h2>
+      ${g.items.length ? `<div class="list">${g.items.map(savedCardHTML).join('')}</div>` : '<p class="empty">Ancora nessuna notizia in questa famiglia.</p>'}</section>`;
+  }
+  return h + move;
+}
+
+/* Sta scrivendo un tag o un nome: l'aggiornamento automatico non deve cancellarglielo */
+const typingInSaved = () => route()[0] === 'salvate' && !!document.activeElement?.closest?.('#main .inline-form, #main .manage-list');
+
+function exportSaved() {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(S.saved, null, 2)], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `notiziario-salvate-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+async function importSaved(file) {
+  let raw;
+  try { raw = JSON.parse(await file.text()); } catch { raw = null; }
+  if (!Array.isArray(raw?.items)) throw new Error('Questo file non contiene notizie salvate: scegli un file creato con “Esporta”.');
+  const inc = cleanSaved(raw);
+  let added = 0;
+  await undoable('Importo le notizie…', (doc) => {
+    const famId = new Map(inc.families.map((f) => {
+      const mine = addFamily(doc, f.name);
+      return [f.id, mine.id];
+    }));
+    for (const it of inc.items) {
+      const tags = it.tags.map((t) => doc.items.flatMap((x) => x.tags).find((x) => sameTag(x, t)) || t);
+      const mine = doc.items.find((x) => x.id === it.id);
+      if (mine) {
+        mine.tags = [...new Set([...mine.tags, ...tags])];
+        mine.family = mine.family || famId.get(it.family) || '';
+      } else { doc.items.push({ ...it, tags, family: famId.get(it.family) || '' }); added += 1; }
+    }
+    doc.items.sort((a, b) => b.savedAt - a.savedAt);
+  });
+  $('#toast').firstChild.textContent = added === 1 ? '1 notizia importata' : `${added} notizie importate`;
+}
+
+const attempt = async (fn) => { try { await fn(); } catch (e) { toast(e.message, true); } };
+const attr = (name, v) => `[${name}="${CSS.escape(v)}"]`;
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('button');
+  if (!t) return;
+  const d = t.dataset;
+  if (d.save) attempt(() => toggleSave(d.save));
+  else if (d.savedView) { lsSet('savedView', d.savedView); refreshSaved(attr('data-saved-view', d.savedView)); }
+  else if (d.savedRead) { S.savedRead = d.savedRead; refreshSaved(attr('data-saved-read', d.savedRead)); }
+  else if (d.savedTag) { S.savedTag = S.savedTag === d.savedTag ? '' : d.savedTag; refreshSaved(attr('data-saved-tag', d.savedTag)); }
+  else if (d.read) attempt(async () => { await editSaved(d.read, (it) => { it.read = !it.read; }); refreshSaved(attr('data-read', d.read)); });
+  else if (d.untag) attempt(async () => {
+    await editSaved(d.untag, (it) => { it.tags = it.tags.filter((x) => x !== d.tag); });
+    refreshSaved(`${attr('data-add-tag', d.untag)} input`);
+  });
+  else if (t.hasAttribute('data-family-cancel')) { const id = S.newFamilyFor; S.newFamilyFor = null; refreshSaved(attr('data-family-for', id)); }
+  else if (d.familyDel) {
+    const f = familyById(d.familyDel);
+    attempt(() => undoable(`Famiglia “${f.name}” eliminata, le sue notizie restano`, (doc) => {
+      doc.families = doc.families.filter((x) => x.id !== f.id);
+      doc.items.forEach((i) => { if (i.family === f.id) i.family = ''; });
+    }));
+  } else if (d.tagDel) {
+    attempt(() => undoable(`Tag #${d.tagDel} eliminato`, (doc) => { doc.items.forEach((i) => { i.tags = i.tags.filter((x) => x !== d.tagDel); }); }));
+  } else if (t.hasAttribute('data-saved-export')) exportSaved();
+});
+
+document.addEventListener('change', (e) => {
+  const el = e.target;
+  const d = el.dataset;
+  if (d.familyFor !== undefined) {
+    const id = d.familyFor;
+    if (el.value === '+') { S.newFamilyFor = id; refreshSaved(`${attr('data-new-family', id)} input`); return; }
+    const fam = el.value;
+    attempt(async () => { await editSaved(id, (it) => { it.family = fam; }); refreshSaved(attr('data-family-for', id)); });
+  } else if (d.familyColor) {
+    attempt(async () => { await changeSaved((doc) => { const f = doc.families.find((x) => x.id === d.familyColor); if (f) f.color = el.value; }); refreshSaved(); });
+  } else if (d.familyName) {
+    const name = cleanFamily(el.value);
+    attempt(async () => {
+      if (families().some((f) => f.id !== d.familyName && normTxt(f.name) === normTxt(name))) { refreshSaved(); throw new Error(`Esiste già una famiglia “${name}”.`); }
+      if (name) await changeSaved((doc) => { const f = doc.families.find((x) => x.id === d.familyName); if (f) f.name = name; });
+      refreshSaved();
+    });
+  } else if (d.tagName) {
+    const name = cleanTag(el.value);
+    attempt(async () => {
+      // se il nuovo nome è già di un altro tag, i due si uniscono
+      const to = allTags().map(([t]) => t).find((t) => t !== d.tagName && sameTag(t, name)) || name;
+      if (name) await changeSaved((doc) => { doc.items.forEach((i) => { i.tags = [...new Set(i.tags.map((x) => (x === d.tagName ? to : x)))]; }); });
+      refreshSaved();
+    });
+  } else if (d.savedImport !== undefined && el.files[0]) {
+    const file = el.files[0];
+    el.value = '';
+    attempt(() => importSaved(file));
+  }
+});
+
+document.addEventListener('submit', (e) => {
+  const form = e.target;
+  if (form.dataset.addTag) {
+    e.preventDefault();
+    const id = form.dataset.addTag;
+    const typed = form.elements.tag.value.split(',').map(cleanTag).filter(Boolean);
+    if (!typed.length) return;
+    attempt(async () => {
+      await editSaved(id, (it, doc) => {
+        const known = doc.items.flatMap((x) => x.tags);
+        for (const t of typed) {
+          const tag = known.find((x) => sameTag(x, t)) || t;
+          if (!it.tags.some((x) => sameTag(x, tag))) it.tags.push(tag);
+        }
+      });
+      refreshSaved(`${attr('data-add-tag', id)} input`);
+    });
+  } else if (form.dataset.newFamily !== undefined) {
+    e.preventDefault();
+    const id = form.dataset.newFamily;
+    const name = cleanFamily(form.elements.name.value);
+    if (!name) { form.elements.name.focus(); return; }
+    attempt(async () => {
+      await changeSaved((doc) => {
+        const f = addFamily(doc, name);
+        const it = id && doc.items.find((x) => x.id === id);
+        if (it) it.family = f.id;
+      });
+      if (id) S.newFamilyFor = null;
+      refreshSaved(id ? attr('data-family-for', id) : '.manage [data-new-family] input');
+      toast(id ? `Notizia spostata in “${name}”` : `Famiglia creata: ${name}`);
+    });
+  }
+});
+document.addEventListener('toggle', (e) => { if (e.target.matches?.('.manage')) S.manageOpen = e.target.open; }, true);
+// la raccolta cambia in un'altra scheda del sito
+window.addEventListener('storage', (e) => {
+  if (e.key !== LS + 'salvate' || MODE !== 'static') return;
+  S.saved = cleanSaved(lsGet('salvate', {}));
+  if (typingInSaved()) syncSaved(); else refreshSaved();
+});
 
 /* ---------------- intestazione, barra scorrevole, rendering ---------------- */
 function setStatus() {
@@ -635,6 +1049,7 @@ function setHeadline(p) {
     const d = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
     title = d.charAt(0).toUpperCase() + d.slice(1);
   } else if (p[0] === 'tutte') title = 'Tutte le notizie';
+  else if (p[0] === 'salvate') title = 'Notizie salvate';
   else if (p[0] === 'tema') {
     const t = themeById(p[1]);
     title = t ? t.name : 'Tema';
@@ -658,6 +1073,7 @@ function renderNav() {
       ${o.color ? '<span class="swatch"></span>' : ''}<span>${esc(label)}</span>${o.count !== undefined && o.count !== '' ? `<span class="count">${o.count}</span>` : ''}</a>`;
   let h = link('', 'Prima pagina');
   h += link('tutte', 'Tutte le notizie', { count: S.news ? scoped(S.news.items).length : '' });
+  h += `<a href="#/salvate" ${cur === 'salvate' ? 'aria-current="page"' : ''}><span>Notizie salvate</span><span class="count" data-saved-count>${savedItems().length || ''}</span></a>`;
   h += '<div class="nav-group">Temi</div>';
   for (const t of baseThemes()) h += link(`tema/${t.id}`, t.name, { color: t.color, count: count(t.id) });
   h += '<div class="nav-group">I tuoi temi</div>';
@@ -676,7 +1092,7 @@ function renderQuick(cur) {
   const quick = $('#quick');
   if (!quick) return;
   const chip = (href, label, color) => `<a href="#/${href}" ${cur === href ? 'aria-current="page"' : ''} style="--c:${color || 'var(--ink)'}">${color ? '<span class="swatch"></span>' : ''}${esc(label)}</a>`;
-  let h = chip('', 'Prima pagina') + chip('tutte', 'Tutte');
+  let h = chip('', 'Prima pagina') + chip('tutte', 'Tutte') + chip('salvate', 'Salvate');
   for (const t of [...baseThemes(), ...customThemes()]) h += chip(`tema/${t.id}`, t.name, t.color);
   quick.innerHTML = h;
   const active = quick.querySelector('[aria-current="page"]');
@@ -750,7 +1166,7 @@ function renderMain() {
   const main = $('#main');
   const p = route();
   S.rendered = new Map();
-  if (!S.news) {
+  if (!S.news && p[0] !== 'salvate') {
     main.innerHTML = S.error
       ? `<div class="error-box"><p><strong>Non riesco a caricare le notizie.</strong></p><p>${esc(S.error)}</p></div>`
       : '<p class="loading">Carico le notizie da RaiNews, Google News e Samsung Newsroom…</p>';
@@ -759,6 +1175,7 @@ function renderMain() {
   let h;
   if (!p.length) h = renderHome();
   else if (p[0] === 'tutte') h = renderList(S.news.items, null);
+  else if (p[0] === 'salvate') h = renderSaved();
   else if (p[0] === 'tema') h = renderTheme(p[1]);
   else if (p[0] === 'fonti') h = renderSources();
   else if (p[0] === 'sfondo') h = renderBackground();
@@ -775,20 +1192,29 @@ function render() {
   setHeadline(p);
   setStatus();
   renderNav();
-  renderMain();
+  if (!typingInSaved() || !$('#main .saved-bar')) renderMain();
   renderTicker();
   document.querySelectorAll('#scope button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.scope === S.scope)));
 }
 
 /* ---------------- interazioni ---------------- */
 let toastTimer;
-function toast(msg, bad = false) {
+function toast(msg, bad = false, action = null) {
   const t = $('#toast');
   t.textContent = msg;
   t.classList.toggle('bad', bad);
+  t.classList.toggle('act', !!action);
+  const hide = () => { t.classList.remove('show', 'act'); t.querySelector('button')?.remove(); };
+  if (action) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = action.label;
+    b.addEventListener('click', () => { clearTimeout(toastTimer); hide(); attempt(async () => action.run()); });
+    t.append(b);
+  }
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), bad ? 6000 : 2800);
+  toastTimer = setTimeout(hide, bad || action ? 6000 : 2800);
 }
 
 async function busy(btn, fn) {
@@ -826,7 +1252,7 @@ document.addEventListener('click', async (e) => {
     });
   } else if (t.dataset.delTheme) {
     const th = customThemes().find((x) => x.id === t.dataset.delTheme);
-    if (!confirm(`Eliminare il tema “${th?.name}”? Le notizie salvate a mano in questo tema andranno perse.`)) return;
+    if (!confirm(`Eliminare il tema “${th?.name}”? Le notizie aggiunte a mano a questo tema andranno perse.`)) return;
     await busy(t, async () => {
       await store.deleteTheme(t.dataset.delTheme);
       await reloadConfig();
@@ -858,7 +1284,7 @@ document.addEventListener('change', async (e) => {
     try {
       await store.pin(themeId, item);
       await reloadConfig();
-      toast(`Notizia salvata in “${themeById(themeId)?.name}”`);
+      toast(`Notizia aggiunta a “${themeById(themeId)?.name}”`);
       renderNav();
     } catch (err) { toast(err.message, true); }
   } else if (el.dataset.toggleSrc) {

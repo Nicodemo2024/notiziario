@@ -54,6 +54,12 @@ Le notizie appartengono alle rispettive testate: il sito pubblico mostra titoli,
 
 I titoli e i riassunti delle fonti in inglese (AP, Reuters, BBC, PBS, Bloomberg, CBS, Guardian, CNN, NBC, Fox News, NIH, National Academy of Sciences, Science, JSTOR Daily, PubMed e Samsung globale) vengono tradotti in italiano con Google Traduttore. Aprendo un titolo, l'articolo si apre già tradotto; accanto c'è il link "Originale in inglese". Le traduzioni sono salvate in `traduzioni.json`, che non va pubblicato. Per aggiungere una fonte in un'altra lingua, metti `"lang": "en"` (o il codice della lingua) nella fonte dentro `config.json` o `fonti.json`. Per disattivare la traduzione: variabile d'ambiente `NEWS_TRANSLATE=0`.
 
+## Notizie salvate
+
+Il segnalibro in alto a destra di ogni notizia la mette da parte per leggerla più tardi. In **Notizie salvate** la raccolta si riordina per famiglia, tema, tag o data: ogni notizia può stare in una famiglia (le crei tu, con nome e colore), avere più tag ed essere segnata come letta.
+
+La raccolta è personale e non viene pubblicata: sul sito resta nel browser (`localStorage`), sul computer nel file `salvate.json`, escluso da Git. Le due raccolte sono separate: per copiarne una su un altro dispositivo si usano **Esporta** e **Importa**, in fondo alla pagina.
+
 ## Notizie doppie
 
 Le notizie identiche o copiate vengono tolte da sole: due titoli uguali (a meno di punteggiatura e maiuscole), oppure quasi uguali e usciti a meno di 2 giorni di distanza, contano come una notizia sola. Resta la versione migliore (fonte diretta invece di Google News, con foto e riassunto, la più vecchia); sotto compare "anche su …" con le altre testate. La soglia è `DUP_SIMILARITY` in `server.py`.

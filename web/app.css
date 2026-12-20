@@ -329,7 +329,7 @@ body::before {
 .tag:hover { background: color-mix(in srgb, var(--c) 24%, transparent); }
 .src { font-weight: 600; color: var(--ink-soft); }
 .actions { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
-.actions select { font-size: .82rem; padding: 4px 6px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--panel); max-width: 150px; }
+.actions select { font-size: .82rem; padding: 4px 6px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--panel); max-width: 180px; }
 .more { margin-top: 18px; }
 
 /* moduli: fonti e temi */
@@ -605,3 +605,81 @@ body::before {
 }
 .bg-globe { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
 @media (prefers-reduced-motion: reduce) { .bg-sw { transition: none; } }
+
+/* ---------- notizie salvate ---------- */
+/* segnalibro in alto a destra di ogni notizia; salvata = pieno con la spunta */
+.card, .lead, .story { position: relative; }
+.save {
+  position: absolute; top: 8px; right: 8px; z-index: 2;
+  display: grid; place-items: center; width: 36px; height: 36px; padding: 0;
+  border: 0; border-radius: 50%; background: var(--panel); color: var(--muted); cursor: pointer;
+}
+.save svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.save .ck { display: none; stroke: var(--panel); stroke-width: 2.2; }
+.save:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 9%, var(--panel)); }
+.save[aria-pressed="true"] { color: var(--focus); }
+.save[aria-pressed="true"] .bm { fill: currentColor; }
+.save[aria-pressed="true"] .ck { display: block; }
+.story h3 { padding-right: 34px; }
+.lead:not(:has(> img)) h3 { padding-right: 34px; }
+.card .actions { padding-top: 34px; min-width: 34px; }
+.mini li { grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; }
+.mini li > a, .mini li > .meta { grid-column: 1; }
+.mini .save { position: static; grid-column: 2; grid-row: 1 / span 2; background: none; }
+.mini .save:hover { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+
+.saved-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 18px; font-size: .92rem; color: var(--muted); }
+.saved-bar .seg { color: var(--ink); }
+.saved-group { margin: 0 0 30px; }
+.saved-group > h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-size: 1.35rem; letter-spacing: -0.02em; font-weight: 750; }
+.saved-group > h2 .count { font-size: .95rem; font-weight: 500; letter-spacing: 0; color: var(--muted); }
+.card.saved-card { grid-template-columns: minmax(0, 1fr); }
+.card.saved-card.has-img { grid-template-columns: 132px minmax(0, 1fr); }
+.saved-card h3 { padding-right: 34px; }
+.saved-card.is-read h3 a { color: var(--muted); }
+.organize { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding-top: 12px; border-top: 1px solid var(--line); font-size: .88rem; }
+.organize > [data-read] { margin-left: auto; }
+.organize input, .organize select { padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg); max-width: 100%; }
+.organize .btn { padding: 5px 12px; font-size: .85rem; }
+.fam-pick { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
+.fam-pick select { color: var(--ink); max-width: 200px; }
+.tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.utag { display: inline-flex; align-items: center; padding-left: 10px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 9%, transparent); overflow-wrap: anywhere; }
+.utag button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 1.05rem; line-height: 1; cursor: pointer; }
+.utag button:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 12%, transparent); }
+.inline-form { display: flex; flex-wrap: wrap; align-items: end; gap: 6px; min-width: 0; }
+.organize .inline-form { align-items: center; }
+.tags .inline-form input { width: 150px; }
+.manage { padding: 0 22px; max-width: 980px; }
+.manage[open] { padding-bottom: 20px; }
+.manage summary { padding: 13px 0; font-weight: 650; cursor: pointer; }
+.manage h3 { margin: 18px 0 8px; font-size: 1rem; }
+.manage-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-width: 520px; }
+.manage-list li { display: flex; align-items: center; gap: 8px; }
+.manage-list input[type="text"] { flex: 1; min-width: 0; padding: 8px 11px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg); }
+.manage-list input[type="color"] { flex: none; width: 40px; height: 36px; padding: 3px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg); cursor: pointer; }
+.file-btn { position: relative; display: inline-flex; align-items: center; }
+.file-btn:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+.toast button { margin-left: 14px; padding: 0; border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.toast.act.show { pointer-events: auto; }
+
+@media (max-width: 859px) {
+  .card .actions { padding-top: 0; min-width: 0; }
+  .card h3 { padding-right: 34px; }
+  .card.saved-card.has-img { grid-template-columns: 92px minmax(0, 1fr); }
+  .saved-bar .seg { flex: 1 1 100%; }
+  .organize { gap: 10px; }
+  .organize > [data-read] { margin-left: 0; }
+  .organize input, .organize select, .manage-list input[type="text"] { min-height: 42px; font-size: 1rem; }
+  .manage { padding: 0 16px; }
+}
+@media (min-width: 600px) and (max-width: 859px) {
+  .card.has-img h3 { padding-right: 0; }   /* qui il segnalibro sta sopra la foto */
+  .card.has-img .save { top: 18px; right: 20px; }
+  .card.saved-card.has-img { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 380px) { .card.saved-card.has-img { grid-template-columns: 72px minmax(0, 1fr); } }
+@media (pointer: coarse) {
+  .save { width: 44px; height: 44px; top: 4px; right: 4px; }
+  .utag button { width: 36px; height: 36px; }
+}
