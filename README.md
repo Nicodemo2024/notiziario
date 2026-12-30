@@ -83,10 +83,12 @@ Le notizie identiche o copiate vengono tolte da sole: due titoli uguali (a meno 
 
 `desktop/Notiziario-widget.exe` è la versione per PC del widget Android: legge lo stesso `data/widget.json`, si aggiorna da solo e senza rete mostra l'ultima copia. Si crea con `powershell -ExecutionPolicy Bypass -File desktop\build.ps1`, che usa il compilatore già presente in Windows; l'exe non è nel repository.
 
+- **Mosaico**: schede con foto, titolo e breve sommario (campo `d` di `widget.json`); quelle senza foto sono tinte col colore del tema. Le colonne seguono la larghezza. Dai tre puntini si torna all'elenco.
 - **Notizia**: apre l'articolo nel browser predefinito; quelle già aperte restano in grigio.
 - **Segnalibro**: apre il sito su `#/salva/<articolo>`, che mette la notizia tra le salvate di quel browser (e nel cloud, se collegato). Il sito accetta solo articoli presenti nel Notiziario.
 - **Nome della sezione**, **Tutte / Italia / Mondo**: cambiano le notizie mostrate. **Apri sul sito** apre la stessa sezione nel browser.
-- **Tre puntini**: sempre in primo piano, avvio con Windows (spento finché non lo scegli), chiusura.
+- **Barra in fondo**: le notizie principali della prima pagina scorrono in ciclo; si fermano quando ci passi sopra col mouse e un clic apre l'articolo.
+- **Tre puntini**: sempre in primo piano, mosaico o elenco, notizie scorrevoli, avvio con Windows (spento finché non lo scegli), chiusura.
 - **Puntina**, in alto a destra: quando è piena il widget è fissato, cioè non si sposta e non si ridimensiona finché non la clicchi di nuovo; resta fissato anche dopo un riavvio.
 - Si sposta trascinando l'intestazione e si ridimensiona dai bordi. Sta sotto i programmi aperti e si vede con Win+D.
 

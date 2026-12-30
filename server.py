@@ -420,14 +420,16 @@ def parse_entry(el):
             d["image"] = d["image"] or c.get("url")
     # immagini media:*
     if not d["image"]:
+        best = -1                # se ce ne sono di piu' misure (Guardian) prende la piu' larga
         for c in el.iter():
             ns, t = split_tag(c.tag)
             if ("mrss" in ns or "search.yahoo.com" in ns) and c.get("url"):
                 medium = (c.get("medium") or "") + (c.get("type") or "")
                 if t == "thumbnail" or "image" in medium or re.search(
                         r"\.(jpe?g|png|webp|gif)(\?|$)", c.get("url"), re.I):
-                    d["image"] = c.get("url")
-                    break
+                    width = int(c.get("width")) if (c.get("width") or "").isdigit() else 0
+                    if width > best:
+                        d["image"], best = c.get("url"), width
     if not d["image"]:
         m = IMG_RE.search(d["content"] or d["desc"] or "")
         if m:
@@ -1396,6 +1398,9 @@ def build_widget_data(data, themes):
              "c": colors.get(th, "#475569")}
         if it.get("image"):
             w["img"] = it["image"]
+        text = " ".join((it.get("summary") or "").split())
+        if text:                 # breve sommario, per il widget del PC
+            w["d"] = text if len(text) <= 180 else text[:180].rsplit(" ", 1)[0].rstrip(" ,;:.") + "…"
         if n > 1:
             w["n"] = n
         return w

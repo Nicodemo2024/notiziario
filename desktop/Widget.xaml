@@ -1,6 +1,6 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Notiziario" Width="380" Height="600" MinWidth="300" MinHeight="230"
+        Title="Notiziario" Width="480" Height="720" MinWidth="300" MinHeight="230"
         WindowStyle="None" ResizeMode="CanResize" ShowInTaskbar="False" WindowStartupLocation="Manual"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13.5" UseLayoutRounding="True"
         TextOptions.TextFormattingMode="Display" Background="{DynamicResource Bg}" Foreground="{DynamicResource Ink}">
@@ -48,6 +48,36 @@
         <ControlTemplate.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource Ink}"/></Trigger>
           <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource Ink}"/><Setter Property="Foreground" Value="{DynamicResource Bg}"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <!-- scheda del mosaico -->
+    <Style x:Key="Card" TargetType="Button">
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Ring}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Grid>
+          <Border Background="{DynamicResource Panel}" CornerRadius="12"/>
+          <ContentPresenter/>
+          <Border x:Name="b" CornerRadius="12" BorderThickness="2" BorderBrush="Transparent"/>
+        </Grid>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <!-- notizia che scorre in fondo -->
+    <Style x:Key="Tick" TargetType="Button">
+      <Setter Property="Foreground" Value="{DynamicResource TickInk}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="b" Background="Transparent" Padding="14,0"><ContentPresenter VerticalAlignment="Center"/></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource TickOver}"/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
@@ -146,6 +176,9 @@
         </Button>
       </DockPanel>
 
+      <Border x:Name="Ticker" DockPanel.Dock="Bottom" Height="34" Background="{DynamicResource TickBg}">
+        <Canvas ClipToBounds="True"><StackPanel x:Name="Track" Orientation="Horizontal" Height="34"/></Canvas>
+      </Border>
       <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="7,5">
         <DockPanel LastChildFill="False">
           <Button x:Name="OpenSection" Style="{StaticResource Flat}" Content="Apri sul sito" ToolTip="Apre questa sezione nel browser"/>
@@ -153,7 +186,7 @@
         </DockPanel>
       </Border>
 
-      <Grid Background="{DynamicResource Panel}">
+      <Grid x:Name="Body" Background="{DynamicResource Panel}">
         <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" Focusable="False">
           <StackPanel x:Name="List" Margin="5,5,3,5"/>
         </ScrollViewer>

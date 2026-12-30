@@ -20,6 +20,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Shell;
 using System.Windows.Threading;
@@ -58,7 +59,7 @@ static class Program
 
 class Item
 {
-    public string Title, Url, Outlet, Img, Scope;
+    public string Title, Url, Outlet, Img, Scope, Summary;
     public long Ts;
     public int Outlets;
     public Brush Color;
@@ -118,7 +119,8 @@ class News
             {
                 Dictionary<string, object> o = io as Dictionary<string, object>;
                 Item it = new Item();
-                it.Title = Str(o, "t"); it.Url = Str(o, "u"); it.Outlet = Str(o, "o"); it.Img = Str(o, "img"); it.Scope = Str(o, "s");
+                it.Title = Str(o, "t"); it.Url = Str(o, "u"); it.Outlet = Str(o, "o"); it.Img = Str(o, "img").Replace("bbci.co.uk/ace/standard/240/", "bbci.co.uk/ace/standard/640/");   // la BBC propone la foto piccola
+                it.Scope = Str(o, "s"); it.Summary = Str(o, "d");
                 it.Ts = Num(o, "ts"); it.Outlets = (int)Num(o, "n"); it.Color = Paint(Str(o, "c"));
                 if (it.Title != "" && IsWeb(it.Url)) sec.Items.Add(it);
             }
@@ -138,12 +140,13 @@ class Widget
     static readonly DateTime Epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
     public readonly Window Win;
-    readonly Grid head;
+    readonly Grid head, body;
     readonly TextBlock status, empty, sectionName;
     readonly Border sectionColor;
     readonly Button refresh, more, sectionBtn, lockBtn;
     readonly RadioButton scopeAll, scopeN, scopeI;
-    readonly StackPanel list;
+    readonly StackPanel list, track;
+    readonly Border ticker;
     readonly ScrollViewer scroll;
     readonly DispatcherTimer timer;
     readonly Dictionary<string, ImageSource> thumbs = new Dictionary<string, ImageSource>();
@@ -151,7 +154,9 @@ class Widget
     readonly List<Action> agos = new List<Action>();
 
     News news;
-    bool loading, offline, onTop, moved, locked, placing;
+    bool loading, offline, onTop, moved, locked, placing, tickerOn = true, mosaicOn = true;
+    long tickerGen;
+    AnimationClock tickerClock;
     DateTime lastTry;
     string section = "home", scope = "";
     List<string> read = new List<string>(), sent = new List<string>();
@@ -159,10 +164,11 @@ class Widget
     public Widget(bool quiet)
     {
         using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("Widget.xaml")) Win = (Window)XamlReader.Load(s);
-        head = Find<Grid>("Head"); status = Find<TextBlock>("Status"); empty = Find<TextBlock>("Empty");
+        head = Find<Grid>("Head"); body = Find<Grid>("Body"); status = Find<TextBlock>("Status"); empty = Find<TextBlock>("Empty");
         sectionName = Find<TextBlock>("SectionName"); sectionColor = Find<Border>("SectionColor");
         refresh = Find<Button>("Refresh"); more = Find<Button>("More"); sectionBtn = Find<Button>("Section"); lockBtn = Find<Button>("Lock");
         scopeAll = Find<RadioButton>("ScopeAll"); scopeN = Find<RadioButton>("ScopeN"); scopeI = Find<RadioButton>("ScopeI");
+        track = Find<StackPanel>("Track"); ticker = Find<Border>("Ticker");
         list = Find<StackPanel>("List"); scroll = Find<ScrollViewer>("Scroll");
 
         Rect wa = SystemParameters.WorkArea;
@@ -177,6 +183,8 @@ class Widget
         Find<Button>("OpenSection").Click += delegate { Open(section == "home" ? Site : Site + "#/tema/" + Uri.EscapeDataString(section)); };
         Find<Button>("OpenSaved").Click += delegate { Open(Site + "#/salvate"); };
         refresh.Click += delegate { Load(true); };
+        ticker.MouseEnter += delegate { if (tickerClock != null) tickerClock.Controller.Pause(); };
+        ticker.MouseLeave += delegate { if (tickerClock != null) tickerClock.Controller.Resume(); };
         lockBtn.Click += delegate { locked = !locked; ShowLock(); SaveOptions(); };
         ShowLock();
         more.Click += delegate { Drop(OptionsMenu(), more, PlacementMode.Bottom); };
@@ -189,7 +197,9 @@ class Widget
         Win.PreviewKeyDown += delegate(object o, KeyEventArgs e) { if (e.Key == Key.F5) { Load(true); e.Handled = true; } };
         Win.SourceInitialized += delegate { Native(); };
         Win.Closing += delegate { SaveOptions(); };
-        Win.SizeChanged += delegate { moved = true; };
+        DispatcherTimer resized = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+        resized.Tick += delegate { resized.Stop(); if (mosaicOn && Math.Abs(Win.ActualWidth - shownWidth) > 1) Render(true); };
+        Win.SizeChanged += delegate { moved = true; resized.Stop(); resized.Start(); };
         Win.LocationChanged += delegate { moved = true; };
         Win.Closed += delegate { if (hook != IntPtr.Zero) UnhookWinEvent(hook); SystemEvents.UserPreferenceChanged -= OnPreference; SystemEvents.DisplaySettingsChanged -= OnDisplay; };
         SystemEvents.UserPreferenceChanged += OnPreference;
@@ -277,12 +287,16 @@ class Widget
     {
         double y = keepPlace ? scroll.VerticalOffset : 0;
         Status();
+        Ticker();
         list.Children.Clear(); agos.Clear();
+        list.Margin = mosaicOn ? new Thickness(4, 3, 4, 4) : new Thickness(5, 5, 3, 5);
+        body.SetResourceReference(Panel.BackgroundProperty, mosaicOn ? "Bg" : "Panel");
         Section sec = Current();
         if (sec != null)
         {
             sectionName.Text = sec.Name; sectionColor.Background = sec.Color;
-            foreach (Item it in sec.Items) if (scope == "" || it.Scope == scope) list.Children.Add(Row(it));
+            List<Item> items = sec.Items.FindAll(delegate(Item it) { return scope == "" || it.Scope == scope; });
+            if (mosaicOn) Mosaic(items); else foreach (Item it in items) list.Children.Add(Row(it));
         }
         else { sectionName.Text = "Prima pagina"; sectionColor.Background = Brushes.Transparent; }
         empty.Text = list.Children.Count > 0 ? "" : news != null ? "Nessuna notizia qui. Scegli un’altra sezione, oppure «Tutte»."
@@ -301,17 +315,10 @@ class Widget
         return s < 2 * 86400 ? "ieri" : (s / 86400) + " giorni fa";
     }
 
-    UIElement Row(Item it)
+    // ---- pezzi comuni a elenco e mosaico ----
+    TextBlock Meta(Item it)
     {
-        Grid g = new Grid();
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3) });
-        g.ColumnDefinitions.Add(new ColumnDefinition());
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        g.Children.Add(new Border { Background = it.Color, CornerRadius = new CornerRadius(1.5) });
-
-        StackPanel text = new StackPanel { Margin = new Thickness(10, 0, 0, 0) };
-        TextBlock title = new TextBlock { Text = it.Title, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold, LineHeight = 18.5, MaxHeight = 56, TextTrimming = TextTrimming.CharacterEllipsis };
-        TextBlock meta = new TextBlock { FontSize = 12, Margin = new Thickness(0, 4, 34, 0), TextTrimming = TextTrimming.CharacterEllipsis };
+        TextBlock meta = new TextBlock { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
         meta.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
         Action ago = delegate
         {
@@ -322,26 +329,27 @@ class Widget
             meta.Text = string.Join(", ", p.ToArray());
         };
         ago(); agos.Add(ago);
-        text.Children.Add(title); text.Children.Add(meta);
-        Grid.SetColumn(text, 1); g.Children.Add(text);
+        return meta;
+    }
 
-        if (News.IsWeb(it.Img))
-        {
-            Border pic = new Border { Width = 66, Height = 66, CornerRadius = new CornerRadius(8), Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed };
-            Grid.SetColumn(pic, 2); g.Children.Add(pic);
-            Thumb(it.Img, pic);
-        }
+    static TextBlock Text(string text, double size, double line, int lines)
+    {
+        // righe da 20, 24 o 28: numeri interi di pixel anche con lo schermo al 125 o 150%, altrimenti l'ultima riga sparisce
+        return new TextBlock { Text = text, FontSize = size, LineHeight = line, MaxHeight = line * lines + 2, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis };
+    }
 
-        Button row = new Button { Content = g, Style = (Style)Win.FindResource("Row"), ToolTip = "Leggi su " + (it.Outlet != "" ? it.Outlet : "sito") };
-        ToolTipService.SetInitialShowDelay(row, 900);
-        AutomationProperties.SetName(row, it.Title);
+    // Il segnalibro sta sopra la notizia, non dentro: un pulsante dentro l'altro confonde la tastiera
+    UIElement Cell(Item it, UIElement content, TextBlock title, string style, Thickness saveAt)
+    {
+        Button open = new Button { Content = content, Style = (Style)Win.FindResource(style), ToolTip = it.Title + "\nLeggi su " + (it.Outlet != "" ? it.Outlet : "sito") };
+        ToolTipService.SetInitialShowDelay(open, 900);
+        AutomationProperties.SetName(open, it.Title);
         if (read.Contains(it.Url)) title.Opacity = .58;
-        row.Click += delegate { if (Open(it.Url)) { title.Opacity = .58; Remember(read, it.Url); } };
+        open.Click += delegate { if (Open(it.Url)) { title.Opacity = .58; Remember(read, it.Url); } };
 
-        // Il segnalibro sta sopra la riga, non dentro: un pulsante dentro l'altro confonde la tastiera
         bool done = sent.Contains(it.Url);
-        Button save = new Button { Style = (Style)Win.FindResource("Icon"), Width = 28, Height = 26, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, News.IsWeb(it.Img) ? 88 : 8, 5) };
-        save.ToolTip = done ? "Già mandata alle notizie salvate" : "Salva nel Notiziario";
+        Button save = new Button { Style = (Style)Win.FindResource("Icon"), Width = 28, Height = 26, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = saveAt };
+        save.ToolTip = done ? "GiÃ  mandata alle notizie salvate" : "Salva nel Notiziario";
         System.Windows.Shapes.Path mark = new System.Windows.Shapes.Path { Data = Bookmark, StrokeThickness = 1.3, StrokeLineJoin = PenLineJoin.Round, HorizontalAlignment = HorizontalAlignment.Center };
         mark.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, done ? "Accent" : "Muted");
         if (done) mark.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Accent");
@@ -350,14 +358,208 @@ class Widget
         save.Click += delegate
         {
             if (!Open(Site + "#/salva/" + Uri.EscapeDataString(it.Url))) return;
-            save.ToolTip = "Già mandata alle notizie salvate";
+            save.ToolTip = "GiÃ  mandata alle notizie salvate";
             mark.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "Accent");
             mark.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Accent");
             Remember(sent, it.Url);
         };
         Grid cell = new Grid();
-        cell.Children.Add(row); cell.Children.Add(save);
+        cell.Children.Add(open); cell.Children.Add(save);
         return cell;
+    }
+
+    UIElement Row(Item it)
+    {
+        Grid g = new Grid();
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3) });
+        g.ColumnDefinitions.Add(new ColumnDefinition());
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        g.Children.Add(new Border { Background = it.Color, CornerRadius = new CornerRadius(1.5) });
+
+        StackPanel text = new StackPanel { Margin = new Thickness(10, 0, 0, 0) };
+        TextBlock title = Text(it.Title, 13.5, 20, 3), meta = Meta(it);
+        title.FontWeight = FontWeights.SemiBold; meta.Margin = new Thickness(0, 4, 34, 0);
+        text.Children.Add(title); text.Children.Add(meta);
+        Grid.SetColumn(text, 1); g.Children.Add(text);
+
+        bool photo = News.IsWeb(it.Img);
+        if (photo)
+        {
+            Border pic = new Border { Width = 66, Height = 66, CornerRadius = new CornerRadius(8), Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed };
+            Grid.SetColumn(pic, 2); g.Children.Add(pic);
+            Thumb(it.Img, pic);
+        }
+        return Cell(it, g, title, "Row", new Thickness(0, 0, photo ? 88 : 8, 5));
+    }
+
+    // ---- mosaico: una scheda grande con foto, schede medie, e le notizie senza foto a coppie ----
+    const double Gap = 5;                         // margine attorno a ogni scheda
+    double shownWidth, colWidth;
+
+    void Mosaic(List<Item> items)
+    {
+        shownWidth = Win.ActualWidth > 0 ? Win.ActualWidth : Win.Width;
+        double room = shownWidth - 2 - 8 - 9;     // bordo, margini dell'elenco, barra di scorrimento
+        int cols = room < 330 ? 1 : room < 690 ? 2 : (int)(room / 235);
+        double w = room / cols, h = cols == 1 ? Math.Round(w * .5) + 130 : cols == 2 ? Math.Round(w * .5) + 140 : Math.Round(w * .45) + 120;
+        colWidth = w;
+        List<Item> photos = new List<Item>(), texts = new List<Item>();
+        foreach (Item it in items) (News.IsWeb(it.Img) ? photos : texts).Add(it);
+
+        bool right = false;
+        while (photos.Count + texts.Count > 0)
+        {
+            // scheda grande: su due colonne occupa tutta la riga, su tre o piÃ¹ Ã¨ alta come due schede
+            if (cols > 1 && photos.Count > 0 && photos.Count - 1 + (texts.Count + 1) / 2 >= 2 * (cols - 2))
+            {
+                Grid g = Block(cols, cols == 2 ? Math.Round(room * .5) + 128 : h, cols == 2 ? 1 : 2);
+                int at = right ? cols - 2 : 0;
+                Item lead = photos.Find(delegate(Item x) { return !x.Img.Contains("width=140"); }) ?? photos[0];   // non una foto minuscola
+                photos.Remove(lead);
+                Put(g, Card(lead, true, cols > 2), 0, at, 2, cols == 2 ? 1 : 2);
+                if (cols > 2) for (int y = 0; y < 2; y++) for (int x = 0; x < cols; x++) if (x < at || x > at + 1) Put(g, Next(photos, texts, items, h), y, x, 1, 1);
+                right = !right;
+            }
+            for (int n = cols == 2 ? 2 : 1; n > 0 && photos.Count + texts.Count > 0; n--)
+            {
+                Grid g = Block(cols, h, 1);
+                for (int x = 0; x < cols && photos.Count + texts.Count > 0; x++)
+                {
+                    UIElement e = Next(photos, texts, items, h);
+                    Put(g, e, 0, x, photos.Count + texts.Count == 0 ? cols - x : 1, 1);   // l'ultima riempie la riga
+                }
+            }
+        }
+    }
+
+    Grid Block(int cols, double height, int rows)
+    {
+        Grid g = new Grid();
+        for (int i = 0; i < cols; i++) g.ColumnDefinitions.Add(new ColumnDefinition());
+        for (int i = 0; i < rows; i++) g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(height) });
+        list.Children.Add(g);
+        return g;
+    }
+    static void Put(Grid g, UIElement e, int row, int col, int colSpan, int rowSpan)
+    {
+        Grid.SetRow(e, row); Grid.SetColumn(e, col); Grid.SetColumnSpan(e, colSpan); Grid.SetRowSpan(e, rowSpan);
+        g.Children.Add(e);
+    }
+
+    // La prossima casella, in ordine di importanza: una notizia con foto, oppure due senza
+    UIElement Next(List<Item> photos, List<Item> texts, List<Item> order, double height)
+    {
+        if (texts.Count == 0 || (photos.Count > 0 && order.IndexOf(photos[0]) < order.IndexOf(texts[0])))
+        {
+            Item it = photos[0]; photos.RemoveAt(0);
+            return Card(it, false, false);
+        }
+        Item a = texts[0]; texts.RemoveAt(0);
+        // a coppie solo i titoli che stanno interi in mezza scheda; gli altri hanno una scheda tutta loro
+        int lines = Math.Max(2, (int)((height / 2 - 2 * Gap - 42) / 20));
+        int fits = (int)(lines * (colWidth - 34) / 8);
+        int second = a.Title.Length > fits ? -1 : texts.FindIndex(delegate(Item x) { return x.Title.Length <= fits; });
+        if (second < 0) return Note(a, 0, true);
+        Item b = texts[second]; texts.RemoveAt(second);
+        Grid two = new Grid();
+        two.RowDefinitions.Add(new RowDefinition()); two.RowDefinitions.Add(new RowDefinition());
+        Put(two, Note(a, lines, false), 0, 0, 1, 1); Put(two, Note(b, lines, false), 1, 0, 1, 1);
+        return two;
+    }
+
+    UIElement Card(Item it, bool lead, bool tall)
+    {
+        TextBlock title = lead ? (tall ? Text(it.Title, 20, 28, 3) : Text(it.Title, 17, 24, 3)) : Text(it.Title, 14, 20, 4);
+        title.FontWeight = lead ? FontWeights.Bold : FontWeights.SemiBold;
+        StackPanel text = new StackPanel { Margin = new Thickness(12, 9, 12, 11) };
+        text.Children.Add(title);
+        if (lead && it.Summary != "") text.Children.Add(Summary(it, 2));
+        text.Children.Add(MetaLine(it));
+        Border pic = new Border { CornerRadius = new CornerRadius(12, 12, 0, 0) };
+        pic.SetResourceReference(Border.BackgroundProperty, "Over");
+        RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.HighQuality);
+        Thumb(it.Img, pic);
+        DockPanel d = new DockPanel();
+        DockPanel.SetDock(text, Dock.Bottom);
+        d.Children.Add(text); d.Children.Add(pic);
+        return Framed(it, d, title);
+    }
+
+    // Notizia senza foto: riquadro tinto con il colore del tema
+    UIElement Note(Item it, int lines, bool full)
+    {
+        TextBlock title = !full ? Text(it.Title, 14, 20, lines) : colWidth < 220 ? Text(it.Title, 14, 20, it.Summary != "" ? 6 : 8) : Text(it.Title, 17, 24, it.Summary != "" ? 4 : 6);
+        title.FontWeight = FontWeights.SemiBold;
+        UIElement meta = MetaLine(it);
+        DockPanel d = new DockPanel { Margin = new Thickness(12, 9, 12, 11), LastChildFill = false };
+        DockPanel.SetDock(meta, Dock.Bottom); DockPanel.SetDock(title, Dock.Top);
+        d.Children.Add(meta); d.Children.Add(title);
+        if (full && it.Summary != "") { TextBlock s = Summary(it, colWidth < 220 ? 2 : 3); DockPanel.SetDock(s, Dock.Top); d.Children.Add(s); }
+        Grid g = new Grid();
+        g.Children.Add(new Border { Background = it.Color, Opacity = .13, CornerRadius = new CornerRadius(12) });
+        g.Children.Add(d);
+        return Framed(it, g, title);
+    }
+
+    TextBlock Summary(Item it, int lines)
+    {
+        TextBlock s = Text(it.Summary, 13, 20, lines);
+        s.Margin = new Thickness(0, 4, 0, 0);
+        s.SetResourceReference(TextBlock.ForegroundProperty, "Soft");
+        return s;
+    }
+
+    UIElement MetaLine(Item it)
+    {
+        DockPanel d = new DockPanel { Margin = new Thickness(0, 5, 26, 0) };
+        d.Children.Add(new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(2.5), Background = it.Color, Margin = new Thickness(0, 1, 7, 0) });
+        d.Children.Add(Meta(it));
+        return d;
+    }
+
+    UIElement Framed(Item it, UIElement content, TextBlock title)
+    {
+        FrameworkElement e = (FrameworkElement)Cell(it, content, title, "Card", new Thickness(0, 0, 7, 6));
+        e.Margin = new Thickness(Gap);
+        return e;
+    }
+    // ---- carosello in fondo: le notizie principali della prima pagina, in ciclo continuo ----
+    void Ticker()
+    {
+        ticker.Visibility = tickerOn && news != null ? Visibility.Visible : Visibility.Collapsed;
+        if (tickerOn && news != null && news.Generated == tickerGen) return;   // non riparte a ogni clic
+        track.Children.Clear();
+        track.RenderTransform = null; tickerClock = null; tickerGen = 0;
+        if (!tickerOn || news == null) return;
+        tickerGen = news.Generated;
+        List<Item> top = news.Sections[0].Items;
+        if (top.Count == 0) { ticker.Visibility = Visibility.Collapsed; return; }
+        if (top.Count > 14) top = top.GetRange(0, 14);
+        foreach (int copy in new int[] { 0, 1 }) foreach (Item it in top) track.Children.Add(Tick(it));   // due copie: il giro ricomincia senza salti
+        track.Measure(new Size(double.PositiveInfinity, 34));
+        double half = track.DesiredSize.Width / 2;
+        DoubleAnimation a = new DoubleAnimation(0, -half, TimeSpan.FromSeconds(half / 45)) { RepeatBehavior = RepeatBehavior.Forever };
+        Timeline.SetDesiredFrameRate(a, 30);
+        TranslateTransform move = new TranslateTransform();
+        track.RenderTransform = move;
+        tickerClock = a.CreateClock();
+        move.ApplyAnimationClock(TranslateTransform.XProperty, tickerClock);
+        if (ticker.IsMouseOver) tickerClock.Controller.Pause();
+    }
+
+    UIElement Tick(Item item)
+    {
+        Item it = item;
+        StackPanel p = new StackPanel { Orientation = Orientation.Horizontal };
+        p.Children.Add(new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(2.5), Background = it.Color, Margin = new Thickness(0, 1, 8, 0) });
+        p.Children.Add(new TextBlock { Text = it.Title, FontSize = 13 });
+        TextBlock outlet = new TextBlock { Text = it.Outlet, FontSize = 12, Margin = new Thickness(8, 1, 0, 0) };
+        outlet.SetResourceReference(TextBlock.ForegroundProperty, "TickMuted");
+        p.Children.Add(outlet);
+        Button b = new Button { Content = p, Style = (Style)Win.FindResource("Tick"), Height = 34, ToolTip = "Leggi su " + (it.Outlet != "" ? it.Outlet : "sito") };
+        AutomationProperties.SetName(b, "In breve: " + it.Title);
+        b.Click += delegate { if (Open(it.Url)) Remember(read, it.Url); };
+        return b;
     }
 
     void Thumb(string url, Border pic)
@@ -371,18 +573,19 @@ class Widget
             try
             {
                 byte[] data = Download(url, 6 << 20);
+                int size = BitmapDecoder.Create(new MemoryStream(data), BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0].PixelWidth;
                 BitmapImage b = new BitmapImage();
-                b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelHeight = 150; b.StreamSource = new MemoryStream(data); b.EndInit(); b.Freeze();
+                b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = Math.Min(size, 640); b.StreamSource = new MemoryStream(data); b.EndInit(); b.Freeze();
                 src = b;
             }
-            catch (Exception) { }                 // miniatura non disponibile: la riga resta senza foto
+            catch (Exception) { }                 // foto non disponibile: la notizia resta senza
             finally { slots.Release(); }
-            Win.Dispatcher.BeginInvoke(new Action(delegate { if (thumbs.Count > 400) thumbs.Clear(); thumbs[url] = src; if (src != null) Show(pic, src); }));
+            Win.Dispatcher.BeginInvoke(new Action(delegate { if (thumbs.Count > 90) thumbs.Clear(); thumbs[url] = src; if (src != null) Show(pic, src); }));
         });
     }
     static void Show(Border pic, ImageSource src)
     {
-        pic.Background = new ImageBrush(src) { Stretch = Stretch.UniformToFill };
+        pic.Background = new ImageBrush(src) { Stretch = Stretch.UniformToFill, AlignmentY = AlignmentY.Top };   // in alto ci sono i volti
         pic.Visibility = Visibility.Visible;
     }
 
@@ -431,6 +634,8 @@ class Widget
     {
         ContextMenu m = new ContextMenu();
         m.Items.Add(Entry("Sempre in primo piano", onTop, delegate { onTop = !onTop; Place(onTop ? -1 : -2); SaveOptions(); }));
+        m.Items.Add(Entry("Mosaico con foto", mosaicOn, delegate { mosaicOn = !mosaicOn; Render(false); SaveOptions(); }));
+        m.Items.Add(Entry("Notizie scorrevoli in basso", tickerOn, delegate { tickerOn = !tickerOn; Ticker(); SaveOptions(); }));
         m.Items.Add(Entry("Avvia con Windows", AutoStart(), delegate { SetAutoStart(!AutoStart()); }));
         m.Items.Add(Entry("Chiudi il widget", false, delegate { Win.Close(); }));
         return m;
@@ -456,9 +661,9 @@ class Widget
         bool dark = v is int && (int)v == 0;
         string force = Environment.GetEnvironmentVariable("NOTIZIARIO_TEMA");
         if (!string.IsNullOrEmpty(force)) dark = force == "scuro";
-        string[] names = { "Bg", "Panel", "Ink", "Soft", "Muted", "Line", "Over", "Accent" };
-        string[] c = dark ? new string[] { "#0F1623", "#172131", "#E8EDF5", "#C7D0DD", "#93A0B4", "#33425A", "#22304A", "#8DB0FF" }
-                          : new string[] { "#EDF0F4", "#FFFFFF", "#142033", "#2C3A52", "#5A6578", "#CDD4DE", "#E3E9F2", "#1D4ED8" };
+        string[] names = { "Bg", "Panel", "Ink", "Soft", "Muted", "Line", "Over", "Accent", "TickBg", "TickInk", "TickMuted", "TickOver" };
+        string[] c = dark ? new string[] { "#0F1623", "#172131", "#E8EDF5", "#C7D0DD", "#93A0B4", "#33425A", "#22304A", "#8DB0FF", "#05080E", "#E8EDF5", "#93A0B4", "#1B2536" }
+                          : new string[] { "#EDF0F4", "#FFFFFF", "#142033", "#2C3A52", "#5A6578", "#CDD4DE", "#E3E9F2", "#1D4ED8", "#142033", "#F1F4F9", "#A9B4C6", "#26364F" };
         for (int i = 0; i < names.Length; i++)
         {
             SolidColorBrush b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(c[i])); b.Freeze();
@@ -485,6 +690,8 @@ class Widget
             Dictionary<string, object> o = (Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(File.ReadAllText(OptFile, Encoding.UTF8));
             object v;
             locked = o.TryGetValue("locked", out v) && v is bool && (bool)v;
+            mosaicOn = !(o.TryGetValue("mosaic", out v) && v is bool && !(bool)v);
+            tickerOn = !(o.TryGetValue("ticker", out v) && v is bool && !(bool)v);
             onTop = (bool)o["top"]; section = (string)o["section"]; scope = (string)o["scope"];
             foreach (object u in (object[])o["read"]) read.Add((string)u);
             foreach (object u in (object[])o["sent"]) sent.Add((string)u);
@@ -501,7 +708,7 @@ class Widget
             moved = false;
             Dictionary<string, object> o = new Dictionary<string, object>();
             o["x"] = Win.Left; o["y"] = Win.Top; o["w"] = Win.Width; o["h"] = Win.Height;
-            o["top"] = onTop; o["locked"] = locked; o["section"] = section; o["scope"] = scope; o["read"] = read; o["sent"] = sent;
+            o["top"] = onTop; o["locked"] = locked; o["ticker"] = tickerOn; o["mosaic"] = mosaicOn; o["section"] = section; o["scope"] = scope; o["read"] = read; o["sent"] = sent;
             Directory.CreateDirectory(Dir);
             File.WriteAllText(OptFile, new JavaScriptSerializer().Serialize(o), new UTF8Encoding(false));
         }
