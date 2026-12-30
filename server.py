@@ -761,6 +761,10 @@ def tr_save():
     os.replace(tmp, TR_CACHE_PATH)
 
 
+class TrMismatch(Exception):
+    """Il servizio ha risposto con un numero di righe diverso da quelle inviate."""
+
+
 def tr_request(texts, sl):
     """Traduce una lista di testi con una sola richiesta (una riga per testo)."""
     body = urlencode({"q": "\n".join(t.replace("\n", " ") for t in texts)}).encode("utf-8")
@@ -771,24 +775,64 @@ def tr_request(texts, sl):
             res = json.loads(r.read().decode("utf-8"))
     out = "".join(seg[0] for seg in (res[0] or []) if seg and seg[0]).split("\n")
     if len(out) != len(texts):
-        raise ValueError("righe tradotte non corrispondenti")
+        raise TrMismatch(f"{len(out)} righe tradotte invece di {len(texts)}")
     return [o.strip() for o in out]
 
 
-def tr_batch(batch, sl):
+TR_WAITS = (5, 15, 30)   # secondi di attesa prima di riprovare dopo un errore temporaneo
+
+
+def tr_log(msg, warn=False):
+    """Scrive nel log; su GitHub Actions gli avvisi compaiono anche nella pagina dell'esecuzione."""
+    prefix = "::warning::" if warn and os.environ.get("GITHUB_ACTIONS") else ""
+    print(f"{prefix}Traduzione: {msg}", flush=True)
+
+
+def tr_error(e):
+    txt = f"{type(e).__name__}: {e}"
+    if isinstance(e, HTTPError) and e.headers and e.headers.get("Retry-After"):
+        txt += f" (Retry-After: {e.headers['Retry-After']})"
+    return txt[:200]
+
+
+def tr_try(texts, sl, state):
+    """Come tr_request, ma riprova dopo gli errori temporanei. Restituisce None se non riesce.
+    Dopo due richieste fallite di seguito il servizio e' considerato bloccato e si smette:
+    i testi mancanti non entrano nella cache, quindi li ritenta la prossima build."""
+    for wait in TR_WAITS + (None,):
+        if state["failed"] >= 2:
+            return None
+        try:
+            out = tr_request(texts, sl)
+            state["failed"] = 0
+            return out
+        except TrMismatch:
+            raise
+        except Exception as e:    # noqa: BLE001 - senza traduzione resta il testo originale
+            temporary = not isinstance(e, HTTPError) or e.code in (429, 500, 502, 503, 504)
+            if wait is None or not temporary:
+                state["failed"] += 1
+                tr_log(f"{len(texts)} testi non tradotti, {tr_error(e)}")
+                return None
+            tr_log(f"{tr_error(e)}; riprovo tra {wait} s")
+            time.sleep(wait)
+
+
+def tr_batch(batch, sl, state):
     cache = tr_cache()
     try:
-        for src_t, dst in zip(batch, tr_request(batch, sl)):
-            if dst:
-                cache[f"{sl}|{src_t}"] = dst
-    except ValueError:            # righe non allineate: uno alla volta
+        pairs = zip(batch, tr_try(batch, sl, state) or [])
+    except TrMismatch as e:       # righe non allineate: uno alla volta
+        tr_log(f"{e}; riprovo un testo alla volta")
+        pairs = []
         for t in batch:
             try:
-                cache[f"{sl}|{t}"] = tr_request([t], sl)[0]
-            except Exception:     # noqa: BLE001
-                pass
-    except Exception:             # noqa: BLE001 - servizio non raggiungibile: resta il testo originale
-        pass
+                pairs += zip([t], tr_try([t], sl, state) or [])
+            except TrMismatch as e1:
+                tr_log(f"testo saltato, {e1}")
+    for src_t, dst in pairs:
+        if dst:
+            cache[f"{sl}|{src_t}"] = dst
 
 
 def translate_items(items):
@@ -797,41 +841,52 @@ def translate_items(items):
     if not foreign or not TRANSLATE:
         return
     cache = tr_cache()
-    by_lang = {}
-    for it in foreign:
-        for t in (it["title"], it["summary"]):
+    jobs = []
+    for field in ("title", "summary"):   # prima tutti i titoli: contano di piu' se il servizio si ferma
+        by_lang = {}
+        for it in foreign:
+            t = it[field]
             if t and f"{it['lang']}|{t}" not in cache:
                 by_lang.setdefault(it["lang"], dict())[t] = None
-    jobs = []
-    for sl, texts in by_lang.items():
-        batch, size = [], 0
-        for t in texts:
-            if batch and (size + len(t) > 3500 or len(batch) >= 50):
+        for sl, texts in by_lang.items():
+            batch, size = [], 0
+            for t in texts:
+                if batch and (size + len(t) > 3500 or len(batch) >= 50):
+                    jobs.append((batch, sl))
+                    batch, size = [], 0
+                batch.append(t)
+                size += len(t) + 1
+            if batch:
                 jobs.append((batch, sl))
-                batch, size = [], 0
-            batch.append(t)
-            size += len(t) + 1
-        if batch:
-            jobs.append((batch, sl))
     if jobs:
+        state = {"failed": 0}
         with ThreadPoolExecutor(max_workers=2) as ex:
-            list(ex.map(lambda j: tr_batch(*j), jobs))
+            list(ex.map(lambda j: tr_batch(*j, state), jobs))
         with TR_LOCK:
             try:
                 tr_save()
-            except OSError:
-                pass
+            except OSError as e:
+                tr_log(f"cache non salvata, {tr_error(e)}", warn=True)
+    titles = summaries = 0       # quanti sono rimasti nella lingua originale
     for it in foreign:
         t_it = cache.get(f"{it['lang']}|{it['title']}")
         if t_it:
             it["titleOriginal"] = it["title"]
             it["title"] = t_it
             it["translated"] = True
+        else:
+            titles += 1
         if it["summary"]:
             s_it = cache.get(f"{it['lang']}|{it['summary']}")
             if s_it:
                 it["summaryOriginal"] = it["summary"]
                 it["summary"] = s_it
+            else:
+                summaries += 1
+    msg = f"{len(foreign) - titles} titoli stranieri su {len(foreign)} in italiano"
+    if titles or summaries:
+        msg += f"; da recuperare alla prossima build: {titles} titoli e {summaries} riassunti"
+    tr_log(msg, warn=bool(titles or summaries))
 
 
 def theme_search_url(keywords):
