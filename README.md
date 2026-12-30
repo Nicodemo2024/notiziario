@@ -79,6 +79,18 @@ Senza un server in mezzo l'accesso scade: dopo circa un'ora con Google, entro 24
 
 Le notizie identiche o copiate vengono tolte da sole: due titoli uguali (a meno di punteggiatura e maiuscole), oppure quasi uguali e usciti a meno di 2 giorni di distanza, contano come una notizia sola. Resta la versione migliore (fonte diretta invece di Google News, con foto e riassunto, la più vecchia); sotto compare "anche su …" con le altre testate. La soglia è `DUP_SIMILARITY` in `server.py`.
 
+## Widget per il desktop di Windows
+
+`desktop/Notiziario-widget.exe` è la versione per PC del widget Android: legge lo stesso `data/widget.json`, si aggiorna da solo e senza rete mostra l'ultima copia. Si crea con `powershell -ExecutionPolicy Bypass -File desktop\build.ps1`, che usa il compilatore già presente in Windows; l'exe non è nel repository.
+
+- **Notizia**: apre l'articolo nel browser predefinito; quelle già aperte restano in grigio.
+- **Segnalibro**: apre il sito su `#/salva/<articolo>`, che mette la notizia tra le salvate di quel browser (e nel cloud, se collegato). Il sito accetta solo articoli presenti nel Notiziario.
+- **Nome della sezione**, **Tutte / Italia / Mondo**: cambiano le notizie mostrate. **Apri sul sito** apre la stessa sezione nel browser.
+- **Tre puntini**: sempre in primo piano, avvio con Windows (spento finché non lo scegli), chiusura.
+- Si sposta trascinando l'intestazione e si ridimensiona dai bordi. Sta sotto i programmi aperti e si vede con Win+D.
+
+Preferenze e ultima copia sono in `%LOCALAPPDATA%\Notiziario\widget`.
+
 ## Widget Android
 
 La cartella `android/` contiene una piccola app con un widget per la schermata Home: mostra le notizie di `data/widget.json`, che il sito pubblica a ogni aggiornamento (prima pagina, temi e temi del sito, 30 notizie per sezione). GitHub Actions la compila (`.github/workflows/android.yml`) quando cambia qualcosa in `android/` e la pubblica nella release `widget`; nel sito, menu **Widget Android**, c'è il link per scaricarla e la guida all'installazione.

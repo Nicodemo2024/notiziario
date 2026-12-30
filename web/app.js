@@ -109,6 +109,7 @@ async function load(refresh = false) {
   S.loading = false;
   $('#refresh').disabled = false;
   render();
+  attempt(saveFromLink);
 }
 
 async function reloadConfig() {
@@ -706,6 +707,21 @@ async function toggleSave(id) {
   if (link && S.cloud.state === 'login' && cloudId(link.provider)) {
     toast('Notizia salvata su questo dispositivo', false, { label: `Ricollega ${CLOUDS[link.provider].name}`, run: () => connectCloud(link.provider) });
   } else toast('Notizia salvata', false, { label: 'Vai alle salvate', run: () => { location.hash = '#/salvate'; } });
+}
+
+/* Indirizzo #/salva/<articolo>, aperto dal segnalibro del widget per PC.
+   Salva solo articoli presenti nel Notiziario: un link esterno non può aggiungere altro. */
+async function saveFromLink() {
+  const p = route();
+  if (p[0] !== 'salva' || !S.news) return;
+  history.replaceState(null, '', '#/salvate');
+  const plain = (u) => { try { const x = new URL(u); return x.hostname === 'translate.google.com' ? x.searchParams.get('u') : u; } catch { return u; } };
+  const link = plain(p[1] || '');
+  const item = [...S.news.items, ...customThemes().flatMap((t) => t.pinned || [])].find((i) => i.link === link);
+  render();
+  if (savedItems().some((x) => x.link === link)) toast('Questa notizia è già tra le salvate');
+  else if (!item) toast('Questa notizia non è più nel Notiziario: aprila dal widget per leggerla', true);
+  else { S.rendered.set(item.id, item); await toggleSave(item.id); }
 }
 
 const editSaved = (id, fn) => changeSaved((doc) => { const it = doc.items.find((x) => x.id === id); if (it) fn(it, doc); });
@@ -1502,7 +1518,7 @@ function renderMain() {
   const main = $('#main');
   const p = route();
   S.rendered = new Map();
-  if (!S.news && p[0] !== 'salvate') {
+  if ((!S.news && p[0] !== 'salvate') || p[0] === 'salva') {
     main.innerHTML = S.error
       ? `<div class="error-box"><p><strong>Non riesco a caricare le notizie.</strong></p><p>${esc(S.error)}</p></div>`
       : '<p class="loading">Carico le notizie da RaiNews, Google News e Samsung Newsroom…</p>';
@@ -1693,6 +1709,7 @@ window.addEventListener('hashchange', () => {
   S.src = 'tutte'; S.limit = PAGE;
   render();
   window.scrollTo(0, 0);
+  attempt(saveFromLink);
 });
 
 /* ---------------- meteo (Open-Meteo, senza chiave) ---------------- */
