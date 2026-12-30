@@ -1,11 +1,11 @@
-# Costruisce desktop\Notiziario-widget.exe
+﻿# Costruisce desktop\Notiziario-widget.exe
 # Uso: powershell -ExecutionPolicy Bypass -File desktop\build.ps1
 # Serve solo Windows: usa il compilatore C# di .NET Framework 4, già presente nel sistema.
+param([string]$out = (Join-Path $PSScriptRoot "Notiziario-widget.exe"))
 $ErrorActionPreference = "Stop"
 $fw = Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319"
 if (-not (Test-Path "$fw\csc.exe")) { $fw = Join-Path $env:WINDIR "Microsoft.NET\Framework\v4.0.30319" }
 if (-not (Test-Path "$fw\csc.exe")) { throw "Compilatore C# di .NET Framework 4 non trovato." }
-$out = Join-Path $PSScriptRoot "Notiziario-widget.exe"
 
 # Icona: icon-192.png del sito dentro un file .ico
 $png = [IO.File]::ReadAllBytes((Join-Path (Split-Path -Parent $PSScriptRoot) "web\icon-192.png"))

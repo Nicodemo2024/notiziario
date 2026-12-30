@@ -87,6 +87,7 @@ Le notizie identiche o copiate vengono tolte da sole: due titoli uguali (a meno 
 - **Segnalibro**: apre il sito su `#/salva/<articolo>`, che mette la notizia tra le salvate di quel browser (e nel cloud, se collegato). Il sito accetta solo articoli presenti nel Notiziario.
 - **Nome della sezione**, **Tutte / Italia / Mondo**: cambiano le notizie mostrate. **Apri sul sito** apre la stessa sezione nel browser.
 - **Tre puntini**: sempre in primo piano, avvio con Windows (spento finché non lo scegli), chiusura.
+- **Lucchetto**, in alto a destra: chiuso, il widget non si sposta e non si ridimensiona finché non lo riapri; resta bloccato anche dopo un riavvio.
 - Si sposta trascinando l'intestazione e si ridimensiona dai bordi. Sta sotto i programmi aperti e si vede con Win+D.
 
 Preferenze e ultima copia sono in `%LOCALAPPDATA%\Notiziario\widget`.

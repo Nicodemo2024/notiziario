@@ -127,6 +127,7 @@
         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,9,8,0">
           <Button x:Name="Refresh" Style="{StaticResource Icon}" Content="&#xE72C;" ToolTip="Aggiorna (F5)" AutomationProperties.Name="Aggiorna"/>
           <Button x:Name="More" Style="{StaticResource Icon}" Content="&#xE712;" ToolTip="Opzioni del widget" AutomationProperties.Name="Opzioni del widget"/>
+          <Button x:Name="Lock" Style="{StaticResource Icon}"/>
         </StackPanel>
       </Grid>
 

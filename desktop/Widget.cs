@@ -21,6 +21,7 @@ using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Shell;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
@@ -30,11 +31,14 @@ using Microsoft.Win32;
 
 static class Program
 {
+    // le prove non disturbano il widget già aperto
+    static readonly string Name = @"Local\Notiziario-widget" + (Environment.GetEnvironmentVariable("NOTIZIARIO_OPEN_LOG") == null ? "" : "-prova");
+
     [STAThread]
     static void Main(string[] args)
     {
         bool first;
-        using (EventWaitHandle show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Notiziario-widget", out first))
+        using (EventWaitHandle show = new EventWaitHandle(false, EventResetMode.AutoReset, Name, out first))
         {
             if (!first) { show.Set(); return; }   // è già aperto: si fa solo vedere
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;   // TLS 1.2
@@ -129,7 +133,7 @@ class Widget
     static readonly string Site = Environment.GetEnvironmentVariable("NOTIZIARIO_SITO") ?? "https://nicodemo2024.github.io/notiziario/";   // la variabile serve alle prove
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     static readonly Geometry Bookmark = Geometry.Parse("M0.7,0.7 H10.3 V14 L5.5,10 L0.7,14 Z");
-    static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Notiziario", "widget");
+    static readonly string Dir = Environment.GetEnvironmentVariable("NOTIZIARIO_DATI") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Notiziario", "widget");
     static readonly string CacheFile = Path.Combine(Dir, "widget.json"), OptFile = Path.Combine(Dir, "options.json");
     static readonly DateTime Epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
@@ -137,7 +141,7 @@ class Widget
     readonly Grid head;
     readonly TextBlock status, empty, sectionName;
     readonly Border sectionColor;
-    readonly Button refresh, more, sectionBtn;
+    readonly Button refresh, more, sectionBtn, lockBtn;
     readonly RadioButton scopeAll, scopeN, scopeI;
     readonly StackPanel list;
     readonly ScrollViewer scroll;
@@ -147,7 +151,7 @@ class Widget
     readonly List<Action> agos = new List<Action>();
 
     News news;
-    bool loading, offline, onTop, moved;
+    bool loading, offline, onTop, moved, locked, placing;
     DateTime lastTry;
     string section = "home", scope = "";
     List<string> read = new List<string>(), sent = new List<string>();
@@ -157,7 +161,7 @@ class Widget
         using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("Widget.xaml")) Win = (Window)XamlReader.Load(s);
         head = Find<Grid>("Head"); status = Find<TextBlock>("Status"); empty = Find<TextBlock>("Empty");
         sectionName = Find<TextBlock>("SectionName"); sectionColor = Find<Border>("SectionColor");
-        refresh = Find<Button>("Refresh"); more = Find<Button>("More"); sectionBtn = Find<Button>("Section");
+        refresh = Find<Button>("Refresh"); more = Find<Button>("More"); sectionBtn = Find<Button>("Section"); lockBtn = Find<Button>("Lock");
         scopeAll = Find<RadioButton>("ScopeAll"); scopeN = Find<RadioButton>("ScopeN"); scopeI = Find<RadioButton>("ScopeI");
         list = Find<StackPanel>("List"); scroll = Find<ScrollViewer>("Scroll");
 
@@ -168,11 +172,13 @@ class Widget
         Theme();
         Win.ShowActivated = !quiet;
 
-        head.MouseLeftButtonDown += delegate(object o, MouseButtonEventArgs e) { if (e.ButtonState == MouseButtonState.Pressed) { Win.DragMove(); KeepOnScreen(); SaveOptions(); } };
+        head.MouseLeftButtonDown += delegate(object o, MouseButtonEventArgs e) { if (!locked && e.ButtonState == MouseButtonState.Pressed) { Win.DragMove(); KeepOnScreen(); SaveOptions(); } };
         Find<Button>("Title").Click += delegate { Open(Site); };
         Find<Button>("OpenSection").Click += delegate { Open(section == "home" ? Site : Site + "#/tema/" + Uri.EscapeDataString(section)); };
         Find<Button>("OpenSaved").Click += delegate { Open(Site + "#/salvate"); };
         refresh.Click += delegate { Load(true); };
+        lockBtn.Click += delegate { locked = !locked; ShowLock(); SaveOptions(); };
+        ShowLock();
         more.Click += delegate { Drop(OptionsMenu(), more, PlacementMode.Bottom); };
         sectionBtn.Click += delegate { if (news != null) Drop(SectionMenu(), sectionBtn, PlacementMode.Bottom); };
         head.MouseRightButtonUp += delegate { Drop(OptionsMenu(), head, PlacementMode.MousePoint); };
@@ -185,8 +191,9 @@ class Widget
         Win.Closing += delegate { SaveOptions(); };
         Win.SizeChanged += delegate { moved = true; };
         Win.LocationChanged += delegate { moved = true; };
-        Win.Closed += delegate { if (hook != IntPtr.Zero) UnhookWinEvent(hook); SystemEvents.UserPreferenceChanged -= OnPreference; };
+        Win.Closed += delegate { if (hook != IntPtr.Zero) UnhookWinEvent(hook); SystemEvents.UserPreferenceChanged -= OnPreference; SystemEvents.DisplaySettingsChanged -= OnDisplay; };
         SystemEvents.UserPreferenceChanged += OnPreference;
+        SystemEvents.DisplaySettingsChanged += OnDisplay;
 
         try { if (File.Exists(CacheFile)) news = News.Parse(File.ReadAllText(CacheFile, Encoding.UTF8)); } catch (Exception) { }
         Render(false);
@@ -460,11 +467,14 @@ class Widget
     }
 
     // ---- posizione e preferenze ----
+    void OnDisplay(object o, EventArgs e) { Win.Dispatcher.BeginInvoke(new Action(KeepOnScreen)); }
     void KeepOnScreen()
     {
+        placing = true;                           // anche bloccato, non deve restare fuori dagli schermi
         double l = SystemParameters.VirtualScreenLeft, t = SystemParameters.VirtualScreenTop, w = SystemParameters.VirtualScreenWidth, h = SystemParameters.VirtualScreenHeight;
         Win.Left = Math.Max(l, Math.Min(Win.Left, l + w - Win.Width));
         Win.Top = Math.Max(t, Math.Min(Win.Top, t + h - 80));
+        placing = false;
     }
 
     void LoadOptions()
@@ -473,6 +483,8 @@ class Widget
         {
             if (!File.Exists(OptFile)) return;
             Dictionary<string, object> o = (Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(File.ReadAllText(OptFile, Encoding.UTF8));
+            object v;
+            locked = o.TryGetValue("locked", out v) && v is bool && (bool)v;
             onTop = (bool)o["top"]; section = (string)o["section"]; scope = (string)o["scope"];
             foreach (object u in (object[])o["read"]) read.Add((string)u);
             foreach (object u in (object[])o["sent"]) sent.Add((string)u);
@@ -489,11 +501,35 @@ class Widget
             moved = false;
             Dictionary<string, object> o = new Dictionary<string, object>();
             o["x"] = Win.Left; o["y"] = Win.Top; o["w"] = Win.Width; o["h"] = Win.Height;
-            o["top"] = onTop; o["section"] = section; o["scope"] = scope; o["read"] = read; o["sent"] = sent;
+            o["top"] = onTop; o["locked"] = locked; o["section"] = section; o["scope"] = scope; o["read"] = read; o["sent"] = sent;
             Directory.CreateDirectory(Dir);
             File.WriteAllText(OptFile, new JavaScriptSerializer().Serialize(o), new UTF8Encoding(false));
         }
         catch (Exception) { }
+    }
+
+    // ---- lucchetto: fermo dov'è, con le stesse misure ----
+    void ShowLock()
+    {
+        lockBtn.Content = locked ? "\uE72E" : "\uE785";
+        lockBtn.SetResourceReference(Control.ForegroundProperty, locked ? "Accent" : "Soft");
+        string tip = locked ? "Sblocca il widget" : "Blocca il widget in questa posizione";
+        lockBtn.ToolTip = tip;
+        AutomationProperties.SetName(lockBtn, tip);
+        head.Cursor = locked ? Cursors.Arrow : Cursors.SizeAll;
+        WindowChrome.SetWindowChrome(Win, new WindowChrome { CaptionHeight = 0, GlassFrameThickness = new Thickness(0), CornerRadius = new CornerRadius(0), ResizeBorderThickness = new Thickness(locked ? 0 : 6) });
+    }
+    [StructLayout(LayoutKind.Sequential)] struct WindowPos { public IntPtr Hwnd, After; public int X, Y, W, H; public uint Flags; }
+    // vale per ogni spostamento, anche con le scorciatoie di Windows
+    IntPtr Messages(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled)
+    {
+        if (msg == 0x46 && locked && !placing)    // WM_WINDOWPOSCHANGING
+        {
+            WindowPos p = (WindowPos)Marshal.PtrToStructure(l, typeof(WindowPos));
+            p.Flags |= 0x1 | 0x2;                 // NOSIZE, NOMOVE
+            Marshal.StructureToPtr(p, l, false);
+        }
+        return IntPtr.Zero;
     }
 
     // ---- posto tra le finestre: sul desktop, sotto i programmi, ma visibile quando si mostra il desktop (Win+D) ----
@@ -512,6 +548,8 @@ class Widget
     void Native()
     {
         handle = new WindowInteropHelper(Win).Handle;
+        HwndSource.FromHwnd(handle).AddHook(Messages);
+        Win.StateChanged += delegate { if (locked && Win.WindowState != WindowState.Normal) Win.WindowState = WindowState.Normal; };
         SetWindowLong(handle, -20, GetWindowLong(handle, -20) | 0x80);                    // TOOLWINDOW: fuori da Alt+Tab
         int round = 2;
         try { DwmSetWindowAttribute(handle, 33, ref round, 4); } catch (Exception) { }     // angoli arrotondati (Windows 11)
