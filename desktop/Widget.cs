@@ -508,12 +508,12 @@ class Widget
         catch (Exception) { }
     }
 
-    // ---- lucchetto: fermo dov'è, con le stesse misure ----
+    // ---- puntina: fermo dov'è, con le stesse misure ----
     void ShowLock()
     {
-        lockBtn.Content = locked ? "\uE72E" : "\uE785";
+        lockBtn.Content = locked ? "\uE841" : "\uE718";   // puntina piena o vuota
         lockBtn.SetResourceReference(Control.ForegroundProperty, locked ? "Accent" : "Soft");
-        string tip = locked ? "Sblocca il widget" : "Blocca il widget in questa posizione";
+        string tip = locked ? "Fissato sul desktop: clic per liberarlo" : "Fissa il widget sul desktop";
         lockBtn.ToolTip = tip;
         AutomationProperties.SetName(lockBtn, tip);
         head.Cursor = locked ? Cursors.Arrow : Cursors.SizeAll;
