@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Aspetto delle schede del mosaico, comune a tutti i layout row_*.xml -->
+<resources>
+    <style name="W" />
+
+    <style name="W.Row">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:baselineAligned">false</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:paddingStart">5dp</item>
+        <item name="android:paddingEnd">5dp</item>
+    </style>
+
+    <style name="W.Stack">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:orientation">vertical</item>
+    </style>
+
+    <style name="W.Card">
+        <item name="android:layout_margin">4dp</item>
+        <item name="android:background">@drawable/card</item>
+        <item name="android:foreground">@drawable/card_press</item>
+        <item name="android:clipToOutline">true</item>
+    </style>
+
+    <!-- Velo col colore del tema, per le notizie senza foto: resta giusto anche se cambia chiaro/scuro -->
+    <style name="W.Tint">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:alpha">0.14</item>
+        <item name="android:importantForAccessibility">no</item>
+        <item name="android:scaleType">fitXY</item>
+        <item name="android:src">@drawable/card_tint</item>
+    </style>
+
+    <style name="W.Column">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingBottom">10dp</item>
+    </style>
+
+    <!-- L'altezza è quella dell'immagine preparata da NewsFactory; il peso riempie la scheda alta -->
+    <style name="W.Photo">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1000</item>
+        <item name="android:importantForAccessibility">no</item>
+        <item name="android:scaleType">centerCrop</item>
+        <item name="android:visibility">gone</item>
+    </style>
+
+    <style name="W.Spacer">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">0dp</item>
+        <item name="android:layout_weight">1</item>
+    </style>
+
+    <style name="W.Text">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+    </style>
+
+    <style name="W.Card.Head" parent="W.Text">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:maxLines">5</item>
+        <item name="android:paddingTop">10dp</item>
+        <item name="android:textColor">@color/w_text</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+
+    <style name="W.Card.Sum" parent="W.Text">
+        <item name="android:maxLines">3</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:textColor">@color/w_muted</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+
+    <style name="W.Lead" />
+
+    <style name="W.Lead.Head" parent="W.Card.Head">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:maxLines">4</item>
+        <item name="android:textSize">19sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="W.Lead.Sum" parent="W.Card.Sum">
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <style name="W.MetaRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingEnd">12dp</item>
+    </style>
+
+    <style name="W.Dot">
+        <item name="android:layout_width">8dp</item>
+        <item name="android:layout_height">8dp</item>
+        <item name="android:layout_marginEnd">6dp</item>
+        <item name="android:importantForAccessibility">no</item>
+        <item name="android:src">@drawable/dot</item>
+    </style>
+
+    <style name="W.Meta">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:textColor">@color/w_muted</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+</resources>

@@ -1347,7 +1347,7 @@ function renderWidget() {
   const repo = S.config?.repo || 'Nicodemo2024/notiziario';
   const apk = `https://github.com/${repo}/releases/download/widget/Notiziario-widget.apk`;
   return `<div class="panel widget-page"><h2>Il Notiziario sulla schermata Home</h2>
-    <p>Su Android un sito non può diventare un widget: serve una piccola app. L'app Notiziario mette sulla Home un widget con le notizie di questo sito, aggiornate ogni 30 minuti. Puoi scegliere la prima pagina, un tema o uno dei temi del sito, e se vedere tutte le notizie, solo quelle italiane o solo dal mondo.</p>
+    <p>Su Android un sito non può diventare un widget: serve una piccola app. L'app Notiziario mette sulla Home un mosaico con le notizie di questo sito: foto, titolo e sintesi, aggiornate ogni 30 minuti. Puoi scegliere la prima pagina, un tema o uno dei temi del sito, e se vedere tutte le notizie, solo quelle italiane o solo dal mondo.</p>
     <p><a class="btn" href="${esc(apk)}" rel="noopener">Scarica l'app per Android</a></p>
     <h3>Come installarla</h3>
     <ol>
@@ -1357,10 +1357,11 @@ function renderWidget() {
     </ol>
     <h3>Nel widget</h3>
     <ul>
-      <li>Tocca una notizia per leggerla; quelle in inglese si aprono già tradotte.</li>
+      <li>Scorri il mosaico: le notizie con la foto hanno le schede più grandi, le altre sono tinte col colore del tema. La sintesi c'è quando la fornisce la testata.</li>
+      <li>Tocca una scheda per leggere la notizia; quelle in inglese si aprono già tradotte.</li>
       <li>Tocca il nome della sezione, sotto «Notiziario», per cambiare sezione o ambito.</li>
       <li>Tocca la freccia per aggiornare subito.</li>
-      <li>Tienilo premuto per allargarlo: sui pieghevoli Samsung si adatta allo schermo aperto e chiuso.</li>
+      <li>Tienilo premuto per allargarlo: più è grande, più schede vedi. Sui pieghevoli Samsung le colonne diventano tre con lo schermo aperto.</li>
     </ul>
     <p>Per aggiornare l'app basta scaricarla e installarla di nuovo: il widget resta dov'è.</p></div>`;
 }

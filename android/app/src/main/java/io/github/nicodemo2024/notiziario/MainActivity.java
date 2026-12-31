@@ -41,13 +41,14 @@ public class MainActivity extends Activity {
         body.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         body.setLineSpacing(0, 1.25f);
         body.setText("Questa app mette sulla schermata Home il widget del Notiziario, con le notizie del sito "
-                + "aggiornate ogni 30 minuti.\n\n"
+                + "in un mosaico di foto, titoli e sintesi, aggiornate ogni 30 minuti.\n\n"
                 + "Nel widget:\n"
                 + "• tocca una notizia per leggerla;\n"
                 + "• tocca il nome della sezione per scegliere prima pagina, un tema o un tuo tema personale, "
                 + "e se vedere tutte le notizie, solo quelle italiane o solo dal mondo;\n"
                 + "• tocca la freccia per aggiornare;\n"
                 + "• tocca «Notiziario» per aprire il sito.\n\n"
+                + "Più il widget è grande, più il mosaico si vede bene. "
                 + "Puoi mettere più widget, ognuno con la sua sezione, e allargarli o restringerli "
                 + "tenendoli premuti.");
         col.addView(body);

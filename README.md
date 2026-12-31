@@ -96,6 +96,6 @@ Preferenze e ultima copia sono in `%LOCALAPPDATA%\Notiziario\widget`.
 
 ## Widget Android
 
-La cartella `android/` contiene una piccola app con un widget per la schermata Home: mostra le notizie di `data/widget.json`, che il sito pubblica a ogni aggiornamento (prima pagina, temi e temi del sito, 30 notizie per sezione). GitHub Actions la compila (`.github/workflows/android.yml`) quando cambia qualcosa in `android/` e la pubblica nella release `widget`; nel sito, menu **Widget Android**, c'è il link per scaricarla e la guida all'installazione.
+La cartella `android/` contiene una piccola app con un widget per la schermata Home: mostra in un mosaico di foto, titoli e sintesi le notizie di `data/widget.json`, che il sito pubblica a ogni aggiornamento (prima pagina, temi e temi del sito, 30 notizie per sezione). GitHub Actions la compila (`.github/workflows/android.yml`) quando cambia qualcosa in `android/` e la pubblica nella release `widget`; nel sito, menu **Widget Android**, c'è il link per scaricarla e la guida all'installazione.
 
 L'app è firmata con una chiave salvata nei segreti del repository (`ANDROID_KEYSTORE`, `ANDROID_KEYSTORE_PASSWORD`); la copia locale è in `android-firma/`, che non va pubblicata. Senza la stessa chiave il telefono non accetta gli aggiornamenti.

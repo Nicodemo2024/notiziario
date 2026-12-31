@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/W.Row">
+
+    <FrameLayout
+        android:id="@+id/a_card"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        style="@style/W.Card">
+
+        <ImageView
+            android:id="@+id/a_tint"
+            style="@style/W.Tint" />
+
+        <LinearLayout
+            style="@style/W.Column">
+
+            <ImageView
+                android:id="@+id/a_photo"
+                style="@style/W.Photo" />
+
+            <TextView
+                android:id="@+id/a_head"
+                style="@style/W.Lead.Head" />
+
+            <TextView
+                android:id="@+id/a_sum"
+                style="@style/W.Lead.Sum" />
+
+            <FrameLayout
+                style="@style/W.Spacer" />
+
+            <LinearLayout
+                style="@style/W.MetaRow">
+
+                <ImageView
+                    android:id="@+id/a_dot"
+                    style="@style/W.Dot" />
+
+                <TextView
+                    android:id="@+id/a_meta"
+                    style="@style/W.Meta" />
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+</LinearLayout>

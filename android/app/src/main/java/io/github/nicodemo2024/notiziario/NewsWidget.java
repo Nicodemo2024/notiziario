@@ -8,20 +8,40 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.widget.RemoteViews;
+
+import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
-/** Il widget: intestazione con sezione e ora, poi l'elenco delle notizie (NewsFactory). */
+/** Il widget: intestazione con sezione e ora, poi il mosaico delle notizie (NewsFactory). */
 public class NewsWidget extends AppWidgetProvider {
     static final String ACTION_REFRESH = "io.github.nicodemo2024.notiziario.REFRESH";
 
     @Override
     public void onUpdate(Context ctx, AppWidgetManager mgr, int[] ids) {
-        for (int id : ids) render(ctx, mgr, id);
-        mgr.notifyAppWidgetViewDataChanged(ids, R.id.list);
+        refresh(ctx, ids, 5 * 60 * 1000L);
+    }
+
+    /**
+     * Scarica le notizie, poi disegna intestazione e mosaico. In quest'ordine: sugli Android recenti
+     * un'intestazione aggiornata durante il caricamento verrebbe coperta da quella di prima.
+     */
+    private void refresh(Context ctx, int[] ids, long maxAgeMs) {
+        PendingResult pending = goAsync();
+        new Thread(() -> {
+            try {
+                JSONObject root = NewsData.load(ctx, maxAgeMs);
+                AppWidgetManager mgr = AppWidgetManager.getInstance(ctx);
+                for (int id : ids) render(ctx, mgr, id, root);
+                mgr.notifyAppWidgetViewDataChanged(ids, R.id.list);
+            } finally {
+                pending.finish();
+            }
+        }).start();
     }
 
     @Override
@@ -29,10 +49,15 @@ public class NewsWidget extends AppWidgetProvider {
         super.onReceive(ctx, intent);
         if (ACTION_REFRESH.equals(intent.getAction())) {
             AppWidgetManager mgr = AppWidgetManager.getInstance(ctx);
-            int[] ids = mgr.getAppWidgetIds(new ComponentName(ctx, NewsWidget.class));
-            NewsFactory.forceNext = true;
-            mgr.notifyAppWidgetViewDataChanged(ids, R.id.list);
+            refresh(ctx, mgr.getAppWidgetIds(new ComponentName(ctx, NewsWidget.class)), 0);
         }
+    }
+
+    /** Widget allargato, ristretto o telefono aperto: il mosaico cambia numero di colonne. */
+    @Override
+    public void onAppWidgetOptionsChanged(Context ctx, AppWidgetManager mgr, int id, Bundle options) {
+        // Non basta segnalare che i dati sono cambiati: la Home terrebbe le schede con le misure di prima
+        refresh(ctx, new int[]{id}, 45 * 60 * 1000L);
     }
 
     @Override
@@ -40,19 +65,19 @@ public class NewsWidget extends AppWidgetProvider {
         for (int id : ids) Prefs.remove(ctx, id);
     }
 
-    static String header(Context ctx, int id) {
+    private static String header(Context ctx, int id, JSONObject root) {
         StringBuilder h = new StringBuilder(Prefs.sectionName(ctx, id));
         String scope = Prefs.scope(ctx, id);
         if ("n".equals(scope)) h.append(", Italia");
         else if ("i".equals(scope)) h.append(", mondo");
-        long t = Prefs.dataTime(ctx, id);
+        long t = root == null ? 0 : root.optLong("generated");
         if (t > 0) {
-            h.append("  ·  ").append(new SimpleDateFormat("HH:mm", Locale.ITALY).format(new Date(t * 1000)));
+            h.append(", ore ").append(new SimpleDateFormat("HH:mm", Locale.ITALY).format(new Date(t * 1000)));
         }
         return h.toString();
     }
 
-    static void render(Context ctx, AppWidgetManager mgr, int id) {
+    static void render(Context ctx, AppWidgetManager mgr, int id, JSONObject root) {
         RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget);
 
         Intent svc = new Intent(ctx, NewsWidgetService.class);
@@ -60,7 +85,12 @@ public class NewsWidget extends AppWidgetProvider {
         svc.setData(Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME)));
         rv.setRemoteAdapter(R.id.list, svc);
         rv.setEmptyView(R.id.list, R.id.empty);
-        rv.setTextViewText(R.id.section, header(ctx, id));
+        rv.setTextViewText(R.id.section, header(ctx, id, root));
+        rv.setTextViewText(R.id.empty, root == null
+                ? "Nessuna connessione: le notizie arrivano appena torna la rete."
+                : NewsData.items(root, Prefs.section(ctx, id), Prefs.scope(ctx, id)).isEmpty()
+                ? "Nessuna notizia in questa sezione. Tocca il nome della sezione per sceglierne un'altra."
+                : ctx.getString(R.string.loading));
 
         int mutable = Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0;
         // Tocco su una notizia: OpenActivity apre l'indirizzo che ogni riga aggiunge

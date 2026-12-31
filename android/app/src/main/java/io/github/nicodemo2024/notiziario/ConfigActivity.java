@@ -83,13 +83,13 @@ public class ConfigActivity extends Activity {
         new Thread(() -> {
             JSONObject data = NewsData.load(getApplicationContext(), 10 * 60 * 1000L);
             List<NewsData.Section> sections = NewsData.sections(data);
-            runOnUiThread(() -> show(sections, data == null));
+            runOnUiThread(() -> show(sections, data));
         }).start();
     }
 
-    private void show(List<NewsData.Section> sections, boolean offline) {
+    private void show(List<NewsData.Section> sections, JSONObject data) {
         if (isFinishing()) return;
-        status.setText(offline
+        status.setText(data == null
                 ? "Nessuna connessione: per ora c'è solo la prima pagina. Riprova quando torna la rete."
                 : "Sezioni e temi del sito:");
         list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_single_choice, sections));
@@ -100,13 +100,13 @@ public class ConfigActivity extends Activity {
                 list.setSelection(Math.max(0, i - 2));
             }
         }
-        list.setOnItemClickListener((parent, view, pos, id) -> choose(sections.get(pos)));
+        list.setOnItemClickListener((parent, view, pos, id) -> choose(sections.get(pos), data));
     }
 
-    private void choose(NewsData.Section s) {
+    private void choose(NewsData.Section s, JSONObject data) {
         Prefs.save(this, widgetId, s.id, s.name, scope);
         AppWidgetManager mgr = AppWidgetManager.getInstance(this);
-        NewsWidget.render(this, mgr, widgetId);
+        NewsWidget.render(this, mgr, widgetId, data);
         mgr.notifyAppWidgetViewDataChanged(new int[]{widgetId}, R.id.list);
         setResult(RESULT_OK, result);
         finish();

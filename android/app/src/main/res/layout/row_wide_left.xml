@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/W.Row">
+
+    <FrameLayout
+        android:id="@+id/a_card"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="2"
+        style="@style/W.Card">
+
+        <ImageView
+            android:id="@+id/a_tint"
+            style="@style/W.Tint" />
+
+        <LinearLayout
+            style="@style/W.Column">
+
+            <ImageView
+                android:id="@+id/a_photo"
+                style="@style/W.Photo" />
+
+            <TextView
+                android:id="@+id/a_head"
+                style="@style/W.Lead.Head" />
+
+            <TextView
+                android:id="@+id/a_sum"
+                style="@style/W.Lead.Sum" />
+
+            <FrameLayout
+                style="@style/W.Spacer" />
+
+            <LinearLayout
+                style="@style/W.MetaRow">
+
+                <ImageView
+                    android:id="@+id/a_dot"
+                    style="@style/W.Dot" />
+
+                <TextView
+                    android:id="@+id/a_meta"
+                    style="@style/W.Meta" />
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+
+    <LinearLayout
+        style="@style/W.Stack">
+
+        <FrameLayout
+            android:id="@+id/b_card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            style="@style/W.Card">
+
+            <ImageView
+                android:id="@+id/b_tint"
+                style="@style/W.Tint" />
+
+            <LinearLayout
+                style="@style/W.Column">
+
+                <ImageView
+                    android:id="@+id/b_photo"
+                    style="@style/W.Photo" />
+
+                <TextView
+                    android:id="@+id/b_head"
+                    style="@style/W.Card.Head" />
+
+                <TextView
+                    android:id="@+id/b_sum"
+                    style="@style/W.Card.Sum" />
+
+                <FrameLayout
+                    style="@style/W.Spacer" />
+
+                <LinearLayout
+                    style="@style/W.MetaRow">
+
+                    <ImageView
+                        android:id="@+id/b_dot"
+                        style="@style/W.Dot" />
+
+                    <TextView
+                        android:id="@+id/b_meta"
+                        style="@style/W.Meta" />
+                </LinearLayout>
+            </LinearLayout>
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/c_card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            style="@style/W.Card">
+
+            <ImageView
+                android:id="@+id/c_tint"
+                style="@style/W.Tint" />
+
+            <LinearLayout
+                style="@style/W.Column">
+
+                <ImageView
+                    android:id="@+id/c_photo"
+                    style="@style/W.Photo" />
+
+                <TextView
+                    android:id="@+id/c_head"
+                    style="@style/W.Card.Head" />
+
+                <TextView
+                    android:id="@+id/c_sum"
+                    style="@style/W.Card.Sum" />
+
+                <FrameLayout
+                    style="@style/W.Spacer" />
+
+                <LinearLayout
+                    style="@style/W.MetaRow">
+
+                    <ImageView
+                        android:id="@+id/c_dot"
+                        style="@style/W.Dot" />
+
+                    <TextView
+                        android:id="@+id/c_meta"
+                        style="@style/W.Meta" />
+                </LinearLayout>
+            </LinearLayout>
+        </FrameLayout>
+    </LinearLayout>
+</LinearLayout>

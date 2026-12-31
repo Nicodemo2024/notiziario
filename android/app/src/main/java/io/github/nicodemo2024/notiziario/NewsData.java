@@ -3,13 +3,10 @@ package io.github.nicodemo2024.notiziario;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.Paint;
-import android.graphics.RectF;
-import android.graphics.Shader;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -57,10 +54,13 @@ final class NewsData {
         String url;
         String outlet;
         String img;
+        String summary;
+        Bitmap photo;
         long ts;
         boolean world;
         int color;
         int outlets;
+        int rank;
     }
 
     /**
@@ -72,7 +72,7 @@ final class NewsData {
         String txt = null;
         if (!cache.exists() || System.currentTimeMillis() - cache.lastModified() > maxAgeMs) {
             try {
-                String fresh = new String(get(DATA_URL, 3 << 20), StandardCharsets.UTF_8);
+                String fresh = new String(get(DATA_URL, 3 << 20, false), StandardCharsets.UTF_8);
                 new JSONObject(fresh); // si salva solo un file valido
                 File tmp = new File(ctx.getFilesDir(), CACHE + ".tmp");
                 try (FileOutputStream out = new FileOutputStream(tmp)) {
@@ -139,7 +139,9 @@ final class NewsData {
             it.title = o.optString("t");
             it.url = o.optString("u");
             it.outlet = o.optString("o");
-            it.img = o.has("img") ? o.optString("img") : null;
+            // la BBC propone la foto piccola: la stessa esiste più larga
+            it.img = o.has("img") ? o.optString("img").replace("bbci.co.uk/ace/standard/240/", "bbci.co.uk/ace/standard/640/") : null;
+            it.summary = o.optString("d");
             it.ts = o.optLong("ts");
             it.world = "i".equals(s);
             it.outlets = o.optInt("n");
@@ -148,7 +150,10 @@ final class NewsData {
             } catch (IllegalArgumentException e) {
                 it.color = 0xFF475569;
             }
-            if (!it.title.isEmpty() && it.url.startsWith("http")) out.add(it);
+            if (!it.title.isEmpty() && it.url.startsWith("http")) {
+                it.rank = out.size();
+                out.add(it);
+            }
         }
         return out;
     }
@@ -164,42 +169,43 @@ final class NewsData {
         return (s / 86400) + " giorni fa";
     }
 
-    /** Miniatura quadrata con angoli arrotondati, lato size pixel. Null se non si scarica. */
-    static Bitmap thumb(String url, int size) {
+    /** Foto di una notizia, larga al massimo 720 pixel. Null se non si scarica. */
+    static Bitmap photo(String url) {
         try {
-            byte[] data = get(url, 6 << 20);
+            byte[] data = get(url, 6 << 20, true);
             BitmapFactory.Options o = new BitmapFactory.Options();
             o.inJustDecodeBounds = true;
             BitmapFactory.decodeByteArray(data, 0, data.length, o);
-            if (o.outWidth <= 0 || o.outHeight <= 0) return null;
+            if (o.outWidth < 60 || o.outHeight < 40) return null; // pixel di tracciamento, icone
             int sample = 1;
-            while (o.outWidth / (sample * 2) >= size && o.outHeight / (sample * 2) >= size) sample *= 2;
+            while (o.outWidth / (sample * 2) >= 720) sample *= 2;
             BitmapFactory.Options o2 = new BitmapFactory.Options();
             o2.inSampleSize = sample;
             Bitmap src = BitmapFactory.decodeByteArray(data, 0, data.length, o2);
-            if (src == null) return null;
-            Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-            float scale = Math.max(size / (float) src.getWidth(), size / (float) src.getHeight());
-            Matrix m = new Matrix();
-            m.setScale(scale, scale);
-            m.postTranslate((size - src.getWidth() * scale) / 2f, (size - src.getHeight() * scale) / 2f);
-            BitmapShader shader = new BitmapShader(src, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-            shader.setLocalMatrix(m);
-            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-            p.setShader(shader);
-            float r = size * 0.16f;
-            new Canvas(out).drawRoundRect(new RectF(0, 0, size, size), r, r, p);
-            src.recycle();
-            return out;
+            if (src == null || src.getWidth() <= 720) return src;
+            return crop(src, 720, Math.round(720f * src.getHeight() / src.getWidth()));
         } catch (Exception | OutOfMemoryError e) {
             return null;
         }
     }
 
-    private static byte[] get(String url, int max) throws IOException {
+    /** Riempie w × h pixel; se taglia in altezza tiene di più la parte alta, dove stanno i volti. */
+    static Bitmap crop(Bitmap src, int w, int h) {
+        Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565);
+        float scale = Math.max(w / (float) src.getWidth(), h / (float) src.getHeight());
+        Matrix m = new Matrix();
+        m.setScale(scale, scale);
+        m.postTranslate((w - src.getWidth() * scale) / 2f, (h - src.getHeight() * scale) * 0.2f);
+        Canvas c = new Canvas(out);
+        c.drawColor(Color.WHITE); // sfondo delle immagini trasparenti
+        c.drawBitmap(src, m, new Paint(Paint.FILTER_BITMAP_FLAG));
+        return out;
+    }
+    private static byte[] get(String url, int max, boolean cached) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(12000);
         c.setReadTimeout(20000);
+        c.setUseCaches(cached);
         c.setRequestProperty("User-Agent", UA);
         try {
             int code = c.getResponseCode();

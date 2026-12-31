@@ -23,17 +23,9 @@ final class Prefs {
         return sp(c).getString("scope_" + id, "");
     }
 
-    static long dataTime(Context c, int id) {
-        return sp(c).getLong("time_" + id, 0);
-    }
-
     static void save(Context c, int id, String section, String name, String scope) {
         sp(c).edit().putString("sec_" + id, section).putString("name_" + id, name)
                 .putString("scope_" + id, scope).apply();
-    }
-
-    static void setDataTime(Context c, int id, long ts) {
-        sp(c).edit().putLong("time_" + id, ts).apply();
     }
 
     static void remove(Context c, int id) {
